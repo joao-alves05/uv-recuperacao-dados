@@ -422,6 +422,7 @@ _TIFF_RAW_CAB = (b'IIRO', b'IIRS', b'MMOR', b'IIU\x00')      # ORF (Olympus, 0x4
 
 
 def tiff(j, off, limite, a):
+    limite = min(limite, a.get('tamanho_max', limite))      # o que passa do teto sai parcial, cortado nele (nunca some)
     cab = j.ler(off, 16)
     if len(cab) < 16 or cab[:4] not in (b'II*\x00', b'MM\x00*', *_TIFF_RAW_CAB):
         return None
@@ -514,8 +515,6 @@ def tiff(j, off, limite, a):
             fila.append(prox)
     if rw2 and raw_off is not None and maximo <= raw_off:      # RawDataOffset sem tira que chegue a ele: dados faltam
         truncado, maximo = True, min(limite, max(maximo, raw_off))
-    if maximo > a.get('tamanho_max', maximo):
-        return None
     if maximo > limite:
         truncado, maximo = True, limite
     data = _exif_data(j.ler(off, min(limite, 1 << 20)))
