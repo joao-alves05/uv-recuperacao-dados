@@ -81,8 +81,9 @@ class OrfRw2(unittest.TestCase):
         struct.pack_into('<I', arq, 8 + 2 + n * 12, 8)              # o IFD seguinte é ele mesmo
         self.assertIsNone(validar_tiff(bytes(arq)))
 
-    def test_fim_acima_do_teto_nao_vira_achado(self):
-        self.assertIsNone(validar_tiff(orf(), assin={'tipo': 'ORF', 'tamanho_max': 5000}))
+    def test_fim_acima_do_teto_sai_parcial_cortado_no_teto(self):
+        r = validar_tiff(orf(), assin={'tipo': 'ORF', 'tamanho_max': 5000})
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', 5000))
 
     def test_lixo_com_o_cabecalho_nao_vira_achado(self):
         for cab in (b'IIRO', b'IIU\x00', b'MMOR'):
