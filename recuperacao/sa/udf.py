@@ -174,8 +174,14 @@ class Udf(Volume):
         if callable(getattr(leitor, 'sessoes', None)):
             try:
                 sessoes = list(leitor.sessoes())
-            except OSError:
+            except OSError as e:
                 sessoes = None
+                if not todas_sessoes:
+                    # Sem o TOC só as âncoras padrão são olhadas: num disco multissessão, a âncora do setor 256 (sessão
+                    # antiga) existe, a varredura do disco inteiro não roda e a lista pode ser de uma sessão velha. Não
+                    # varremos sozinhos (leria o disco todo, numa unidade que já falhou); o técnico decide pela opção.
+                    self.limitacao += (' AVISO: o TOC da unidade não pôde ser lido (%s); se o disco foi gravado em várias '
+                                       'sessões, a lista pode ser de uma sessão antiga. Use "Procurar em todas as sessões".' % e)
         self._sessoes = sessoes
         try:
             ancoras = achar_ancoras(leitor, inicio, self.tamanho, todas_sessoes, sessoes)
@@ -268,7 +274,7 @@ class Udf(Volume):
             try:
                 self.vat = self._ler_vat(ancora)
             except (ErroSA, OSError, struct.error) as e:
-                self.limitacao = '%s AVISO: VAT ilegível (%s); os arquivos da partição virtual não foram listados.' % (LIMITACAO, e)
+                self.limitacao = '%s AVISO: VAT ilegível (%s); os arquivos da partição virtual não foram listados.' % (self.limitacao, e)
                 self._raiz = None
                 return
         fsd = struct.unpack_from('<IIH', lvd, 248)         # tamanho, bloco e partition reference (long_ad do conjunto de arquivos)
