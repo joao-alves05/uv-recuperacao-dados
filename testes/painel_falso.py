@@ -250,6 +250,7 @@ class Estado:
         s.admin = True
         s.dvd = False
         s.optico_bloqueado = False
+        s.recusa_sessoes = False
         s.fontes_vazias = False
         s.ultimo = None
         s.ultimo_opcoes = None
@@ -461,6 +462,9 @@ class H(BaseHTTPRequestHandler):
                 t = (corpo.get('opcoes') or {}).get('tentativas', 1)      # mesma regra e mensagem do imagem.py
                 if type(t) is not int or not 0 <= t <= 20:
                     return self._json(400, {'erro': 'As tentativas precisam ser um número inteiro de 0 a 20.'})
+                ts = (corpo.get('opcoes') or {}).get('todas_sessoes', False)      # mesma regra e mensagem do servico
+                if type(ts) is not bool or (ts and E.recusa_sessoes):
+                    return self._json(400, {'erro': 'A opção todas_sessoes aceita só verdadeiro ou falso.'})
                 E.contador += 1
                 E.ultimo = {'tipo': corpo.get('tipo'), 'origem': o, 'destino': d}
                 E.ultimo_opcoes = corpo.get('opcoes')
@@ -614,6 +618,8 @@ class H(BaseHTTPRequestHandler):
             elif p == '/_teste/zerar_recuperados':
                 for a in ACHADOS:
                     a['recuperado_em'] = None
+            elif p == '/_teste/recusa_sessoes':
+                E.recusa_sessoes = q.get('on', ['1'])[0] == '1'
             elif p == '/_teste/optico_bloqueado':
                 E.optico_bloqueado = q.get('on', ['1'])[0] == '1'
             elif p == '/_teste/evento':

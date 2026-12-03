@@ -499,7 +499,7 @@ def main():
         conferir('disco inteiro: destinos nao incluem partes do proprio disco (D:, G:)', len(opcs) == 3 and not any('(D:)' in o or '(G:)' in o for o in opcs), opcs)
         conferir('disco inteiro: nome automatico usa o disco', __import__('re').fullmatch(r'Recuperacao-disco1-\d{4}-\d{2}-\d{2}\.img', p.ev("document.getElementById('img-nome').value")) is not None)
         p.ir(base + '/?r=4#volume/C', 1)
-        p.espera("document.getElementById('vol-corpo').textContent.length>10")
+        p.espera("document.getElementById('vol-corpo').textContent.length>10 && !!document.querySelector('#vol-corpo .avisos')")
         av = p.ev("document.querySelector('#vol-corpo .avisos').textContent")
         conferir('disco do Windows: avisos de TRIM (SSD) e de uso minimo', 'TRIM' in av and 'disco do Windows' in av and 'Pare de usar' not in av, av)
         p.ir(base + '/?r=5#volume/Z', 1)
@@ -1137,6 +1137,39 @@ def main():
                  and http(porta, '/_teste/ultimo_rec')['opcoes'] == {'modo': 'profunda', 'sistema_antes': True} and http(porta, '/_teste/ultimo')['ultimo']['origem'] == ult['destino'] and http(porta, '/_teste/ultimo')['ultimo']['tipo'] == 'varredura', http(porta, '/_teste/ultimo'))
         p.ir(base + f'/jobs/{cid}', 1)
         conferir('qualquer copia pronta tem o botao "Buscar arquivos nesta copia"', p.espera("!document.getElementById('j-pos-img').hidden"))
+
+        # CD/DVD gravado em varias vezes: caixa "todas as sessoes"
+        p.ir(base + '/?f=9#volume/H', 1)
+        p.espera("document.getElementById('b-recuperar')")
+        p.clica('#b-recuperar')
+        conferir('todas as sessoes: no CD/DVD a caixa existe, desmarcada, com o texto e no mesmo estilo das outras opcoes',
+                 p.espera("!!document.getElementById('cp-todas-sessoes')") and not p.ev("document.getElementById('cp-todas-sessoes').checked")
+                 and 'Procurar em todas as sessões' in p.ev("document.getElementById('cp-todas-sessoes').closest('label').textContent") and 'mais demorado' in p.ev("document.getElementById('cp-todas-sessoes').closest('label').textContent")
+                 and p.ev("document.getElementById('cp-todas-sessoes').closest('label').className")=='opcao')
+        p.foto('1366-optico-todas-sessoes-claro')
+        p.ev("document.getElementById('cp-todas-sessoes').click()")
+        p.clica('#b-copiar-buscar', .8)
+        p.espera("/^\\/jobs\\/j-/.test(location.pathname)")
+        cid = p.ev('location.pathname').split('/')[-1]
+        http(porta, f'/_teste/mexer?id={cid}&estado=concluido&progresso=1')
+        conferir('todas as sessoes marcada: a busca dentro da copia leva todas_sessoes=true',
+                 p.espera("document.getElementById('j-nome').textContent.startsWith('Busca em Copia-H-')", 8) and http(porta, '/_teste/ultimo_rec')['opcoes'] == {'modo': 'rapida', 'sistema_antes': True, 'todas_sessoes': True}, http(porta, '/_teste/ultimo_rec'))
+        http(porta, '/_teste/recusa_sessoes?on=1')
+        p.ir(base + '/?f=9#volume/H', 1)
+        p.espera("document.getElementById('b-recuperar')")
+        p.clica('#b-recuperar')
+        p.espera("!!document.getElementById('cp-todas-sessoes')")
+        p.ev("document.getElementById('cp-todas-sessoes').click()")
+        p.clica('#b-copiar-buscar', .8)
+        p.espera("/^\\/jobs\\/j-/.test(location.pathname)")
+        cid = p.ev('location.pathname').split('/')[-1]
+        http(porta, f'/_teste/mexer?id={cid}&estado=concluido&progresso=1')
+        conferir('todas as sessoes: se o servico recusar, a frase dele aparece na pagina da copia',
+                 p.espera("!document.getElementById('j-pos-erro').hidden", 8) and 'A opção todas_sessoes aceita só verdadeiro ou falso.' in p.ev("document.getElementById('j-pos-erro').textContent"), p.ev("document.getElementById('j-pos-erro').textContent"))
+        http(porta, '/_teste/recusa_sessoes?on=0')
+        p.ir(base + '/?r=20#volume/E/recuperar', 1)
+        p.espera("document.getElementById('b-iniciar-busca')")
+        conferir('todas as sessoes: disco comum nao tem a caixa', not p.ev("!!document.getElementById('cp-todas-sessoes')") and 'todas as sessões' not in p.ev("document.getElementById('buscar-corpo').textContent"))
         http(porta, '/_teste/dvd?on=0')
 
         # medidas das telas novas
