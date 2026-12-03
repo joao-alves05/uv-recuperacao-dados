@@ -106,11 +106,20 @@ def pegar_trava(caminho, agora=time.time):
     return False
 
 
+def comando_servico():
+    """Como subir o serviço. No .exe (PyInstaller) não existe `python -m`: o próprio .exe sobe o
+    serviço com --servico, e a pasta de trabalho é a do .exe (a pasta temporária de extração do
+    iniciador some quando ele fecha)."""
+    if getattr(sys, 'frozen', False):
+        return [sys.executable, '--servico'], os.path.dirname(os.path.abspath(sys.executable))
+    return [sys.executable, '-m', 'recuperacao.servico'], PASTA
+
+
 def subir_servico():
     config.garantir_pastas()
-    args = [sys.executable, '-m', 'recuperacao.servico']
+    args, pasta = comando_servico()
     registro = open(os.path.join(config.pasta_logs(), 'servico.log'), 'ab')
-    kw = dict(cwd=PASTA, close_fds=True, stdin=subprocess.DEVNULL, stdout=registro, stderr=registro)
+    kw = dict(cwd=pasta, close_fds=True, stdin=subprocess.DEVNULL, stdout=registro, stderr=registro)
     try:
         if os.name == 'nt':
             base = DETACHED | NO_WINDOW | NEW_GROUP

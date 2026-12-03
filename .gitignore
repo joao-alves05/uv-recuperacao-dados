@@ -11,3 +11,7 @@ dados/
 logs/
 # a tela do app antigo fica so como referencia local
 referencia-antiga/
+
+# .exe gerado por empacotar/construir.py
+dist/
+build/
