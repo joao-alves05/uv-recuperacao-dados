@@ -661,6 +661,7 @@
     const op = { modo: o.modo === 'profunda' ? 'profunda' : 'rapida', sistema_antes: true };
     if (o.offset != null && Number.isFinite(Number(o.offset))) op.offset = o.offset;
     if (o.tamanho != null && Number.isFinite(Number(o.tamanho))) op.tamanho = o.tamanho;
+    if (o.todas_sessoes === true) op.todas_sessoes = true;
     return jobDe(await api('POST', '/api/jobs', { tipo: 'varredura', origem: j.origem, opcoes: op }));
   }
   $('j-abrir-pasta').addEventListener('click', async () => {
@@ -1230,14 +1231,14 @@
   const gravarDepois = (o) => { try { localStorage.setItem(DEPOIS, JSON.stringify(o)); } catch (e) { /* tudo bem */ } };
   const iniciandoDepois = new Set();
   const erroDepois = new Map();
-  async function buscarNaCopia(j, modo) {
+  async function buscarNaCopia(j, modo, todas) {
     if (iniciandoDepois.has(j.id)) return;
     iniciandoDepois.add(j.id);
     const o = lerDepois();
     delete o[j.id];
     gravarDepois(o);                                  // uma tentativa só: se falhar, o botão manual continua lá
     try {
-      const novo = jobDe(await api('POST', '/api/jobs', { tipo: 'varredura', origem: j.destino, opcoes: { modo: modo || 'rapida', sistema_antes: true } }));
+      const novo = jobDe(await api('POST', '/api/jobs', { tipo: 'varredura', origem: j.destino, opcoes: Object.assign({ modo: modo || 'rapida', sistema_antes: true }, todas === true ? { todas_sessoes: true } : {}) }));
       erroDepois.delete(j.id);
       aplicarJob(novo);
       if (novo && novo.id && abertoId === j.id) ir('/jobs/' + encodeURIComponent(novo.id));
@@ -1253,11 +1254,11 @@
     for (const id of Object.keys(o)) {
       const j = jobs.get(id);
       if (!j) continue;
-      if (j.estado === 'concluido') buscarNaCopia(j, o[id] && o[id].modo);
+      if (j.estado === 'concluido') buscarNaCopia(j, o[id] && o[id].modo, o[id] && o[id].todas_sessoes);
       else if (j.estado === 'falhou' || j.estado === 'cancelado') { delete o[id]; gravarDepois(o); }
     }
   }
-  const cp = { destino: null, erro: '', enviando: false };
+  const cp = { destino: null, erro: '', enviando: false, todas: false };
   function fluxoBuscarOptico(corpo, a) {
     const cand = candidatos(a);
     const sug = sugerido(a, cand);
@@ -1269,6 +1270,14 @@
     c.append(el('p', null, 'Disco de CD ou DVD é lento e pode ter trechos ruins. Por isso o programa copia o disco para um arquivo, insistindo nos trechos difíceis, e depois procura os arquivos dentro da cópia.'));
     c.append(el('h2', null, 'Como procurar depois?'));
     c.append(radiosModo());
+    const lt = el('label', 'opcao');                  // só vale na lista de arquivos do disco; o serviço ignora nas outras fases
+    const ct = el('input');
+    ct.type = 'checkbox'; ct.id = 'cp-todas-sessoes'; ct.checked = cp.todas;
+    ct.addEventListener('change', () => { cp.todas = ct.checked; });
+    const tt = el('span', 'opcao-txt');
+    tt.append(el('span', 'opcao-nome', 'Procurar em todas as sessões'), el('span', 'fonte-meta opcao-explica', 'CD/DVD gravado em várias vezes; mais demorado.'));
+    lt.append(ct, tt);
+    c.append(lt);
     if (!cand.length) {
       c.append(el('p', 'alerta alerta-perigo', 'Não há outro disco com letra para guardar a cópia. Conecte um disco externo e toque em Atualizar.'));
     } else {
@@ -1294,7 +1303,7 @@
       ini.disabled = true; ini.textContent = 'Iniciando…'; erro.hidden = true;
       try {
         const j = jobDe(await api('POST', '/api/jobs', { tipo: 'imagem', origem: a.caminho, destino: destinoCompleto(dest, nome), opcoes: {} }));
-        if (j && j.id) { const o = lerDepois(); o[j.id] = { modo: modoBusca }; gravarDepois(o); }
+        if (j && j.id) { const o = lerDepois(); o[j.id] = Object.assign({ modo: modoBusca }, cp.todas ? { todas_sessoes: true } : {}); gravarDepois(o); }
         aplicarJob(j);
         if (j && j.id) ir('/jobs/' + encodeURIComponent(j.id));
       } catch (e) {
