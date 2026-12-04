@@ -126,6 +126,17 @@ def _fase_sistema(ctrl, store, job_id, aberto, op, cp, tamanho, janela=None, res
                  else arquivos_sa.volumes(aberto, todas_sessoes=op.get('todas_sessoes', False)))
     except OSError as e:
         raise ErroJob('Não consegui ler a origem para reconhecer o sistema de arquivos: %s' % e) from None
+    avisos_leitura = list(getattr(lista, 'avisos', ()))
+    for a in avisos_leitura:
+        ctrl.evento('ATENÇÃO: ' + a)
+    if avisos_leitura:
+        resultado['incompleta'] = '; '.join(avisos_leitura)
+    if not lista and avisos_leitura:
+        if op['modo'] == 'sistema':
+            raise ErroJob('Erro de leitura ao reconhecer o sistema de arquivos: %s. Não é o mesmo que "sem sistema de arquivos": '
+                          'confira a mídia/cabo e tente de novo, ou use a varredura por assinatura.' % resultado['incompleta'])
+        ctrl.aviso_final = _aviso_lista_incompleta(resultado['incompleta'], op)
+        return None
     if not lista:
         if op['modo'] == 'sistema':
             raise ErroJob('Não reconheci nenhum sistema de arquivos nesta origem. Use a varredura rápida ou profunda '
