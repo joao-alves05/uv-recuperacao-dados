@@ -149,6 +149,8 @@ class Hfs(Volume):
         self._ov = None
         self._attr_fork = cab['atributos_fork']
         self._decmpfs_attrs = None
+        self._no_lendo = 0
+        self._attr_ilegivel = self._ov_ilegivel = False   # a leitura da B-tree quebrou no meio: o dict ficou parcial
         self._ext_extents = self._completar(cab['extents_fork'], None)
         self._cat_extents = self._completar(cab['catalogo_fork'], ID_CATALOGO)
         tam_cat = cab['catalogo_fork'][0]
@@ -221,6 +223,7 @@ class Hfs(Volume):
         """Segue a lista ligada de nós-folha. Gera (nó, registros)."""
         n, vistos = primeira, 0
         while n and vistos <= total_nos:
+            self._no_lendo = n
             flink, kind, recs = self._registros(extents, n)
             if kind != -1:
                 raise ErroSA('Nó %d do catálogo não é folha' % n)
@@ -233,6 +236,7 @@ class Hfs(Volume):
             return self._ov
         ov = {}
         self._ov = ov                                        # (já preenchido ao fim; evita laço em arquivo de extents)
+        self._no_lendo = 0
         try:
             b = self._ler_fork(self._ext_extents, 0, 512)
             if struct.unpack_from('>b', b, 8)[0] != 1:
@@ -255,7 +259,8 @@ class Hfs(Volume):
             finally:
                 self.no_tam = guardado
         except (ErroSA, OSError, struct.error):
-            pass
+            self._ov_ilegivel = True
+            self.perdeu('árvore de extents overflow do HFS+ ilegível a partir do nó %d' % self._no_lendo)
         return ov
 
     def _decmpfs(self):
@@ -265,6 +270,7 @@ class Hfs(Volume):
             return self._decmpfs_attrs
         out = {}
         self._decmpfs_attrs = out
+        self._no_lendo = 0
         tam, total, ext = self._attr_fork
         try:
             if not ext:
@@ -300,7 +306,8 @@ class Hfs(Volume):
             finally:
                 self.no_tam = guardado
         except (ErroSA, OSError, struct.error):
-            pass
+            self._attr_ilegivel = True
+            self.perdeu('árvore de atributos do HFS+ ilegível a partir do nó %d' % self._no_lendo)
         return out
 
     # ---- catálogo --------------------------------------------------------------------------------------------
@@ -376,7 +383,10 @@ class Hfs(Volume):
         e.runs = runs
         if falta > 0 and e.estado == 'bom':
             e.estado = 'parcial'
-            e.nota = 'os extents não cobrem o tamanho (extent overflow ausente ou volume cortado)'
+            e.nota = ('os extents não cobrem o tamanho (extent overflow ausente ou volume cortado)'
+                      if not self._ov_ilegivel else
+                      'os extents não cobrem o tamanho: a árvore de extents overflow está ilegível e o resto '
+                      'pode estar na parte que não deu para ler')
         if not runs:
             e.estado = 'ruim'
 
@@ -387,7 +397,11 @@ class Hfs(Volume):
         e.estado = 'ruim'
         achou = self._decmpfs().get(r.get('attr_id', r['id']))
         if achou is None:
-            e.nota = 'comprimido (decmpfs): atributo com.apple.decmpfs não encontrado'
+            if self._attr_ilegivel:
+                e.nota = ('comprimido (decmpfs): a árvore de atributos está ilegível; o atributo com.apple.decmpfs '
+                          'pode estar na parte que não deu para ler')
+            else:
+                e.nota = 'comprimido (decmpfs): atributo com.apple.decmpfs não encontrado'
             return
         attr, pos = achou
         if len(attr) < 16 or attr[:4] != b'fpmc':
