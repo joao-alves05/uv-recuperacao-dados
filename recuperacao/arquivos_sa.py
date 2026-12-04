@@ -41,6 +41,19 @@ class VolumeAchado:
         return '%s%s' % (v.tipo, (' "%s"' % v.rotulo) if v.rotulo else '')
 
 
+class ListaVolumes(list):
+    """Lista de `VolumeAchado` com os `avisos` de leitura: o que não deu para ler ao reconhecer (tabela de partições,
+    uma partição, a âncora do UDF) e que NÃO pode virar "não reconheci sistema de arquivos" em silêncio."""
+
+    def __init__(self, itens=(), avisos=()):
+        super().__init__(itens)
+        self.avisos = list(avisos)
+
+
+def _texto_leitura(e):
+    return str(e) if isinstance(e, sa.ErroLeitura) else 'erro de leitura ao reconhecer o sistema de arquivos (%s)' % e
+
+
 def volumes(leitor, inicio=None, tamanho=None, todas_sessoes=False):
     """Sistemas de arquivos que a origem tem: um por partição reconhecida, ou o disco inteiro se não há tabela.
     Com `inicio` (e `tamanho`), olha só o sistema de arquivos que começa ali (uma partição já escolhida), sem ler a
@@ -48,27 +61,45 @@ def volumes(leitor, inicio=None, tamanho=None, todas_sessoes=False):
     if inicio is not None:
         try:
             vol = sa.detectar(leitor, inicio, tamanho, todas_sessoes)
-        except (sa.ErroSA, OSError, ValueError):
+        except OSError as e:
+            return ListaVolumes([], ['Partição escolhida (início %d): %s' % (inicio, _texto_leitura(e))])
+        except (sa.ErroSA, ValueError):
             vol = None
-        return [VolumeAchado(vol, '', 1)] if vol is not None else []
+        return ListaVolumes([VolumeAchado(vol, '', 1)] if vol is not None else [])
+    avisos = []
+    espiao = sa._Espiao(leitor)                              # o `analisar` engole OSError (devolve "tabela danificada"): o espião vê
     try:
-        tabela = particoes.analisar(leitor)['particoes']
-    except (OSError, ValueError, KeyError):
+        tabela = particoes.analisar(espiao)['particoes']
+    except OSError as e:
+        espiao.falhas.append((0, str(e)))
         tabela = []
+    except (ValueError, KeyError):
+        tabela = []
+    finally:
+        espiao.ativo = False
+    if espiao.falhas:
+        # sem tabela legível o disco inteiro ainda é tentado como um volume só, mas a lista sai marcada como incompleta
+        avisos.append('Tabela de partições: erro de leitura (byte %d: %s); as partições podem não ter sido vistas' % espiao.falhas[0])
     cands = [p for p in tabela if not p.get('estendida') and not p.get('somente_listar')]
     if not cands:
         cands = [{'inicio': 0, 'tamanho': leitor.tamanho}]
-    achados = []
-    for p in cands:
+    achados, numeros, falha_particao = [], [], False
+    for n, p in enumerate(cands, 1):
         try:
             vol = sa.detectar(leitor, p['inicio'], p.get('tamanho'), todas_sessoes)
-        except (sa.ErroSA, OSError, ValueError):
+        except OSError as e:
+            vol, falha_particao = None, True
+            avisos.append('Partição %d (início %d): %s' % (n, p['inicio'], _texto_leitura(e)))
+        except (sa.ErroSA, ValueError):
             vol = None
         if vol is not None:
             achados.append(vol)
-    if len(achados) == 1:
-        return [VolumeAchado(achados[0], '', 1)]
-    return [VolumeAchado(v, '/[Partição %d]' % (i + 1), i + 1) for i, v in enumerate(achados)]
+            numeros.append(n)
+    if len(achados) == 1 and not falha_particao:
+        return ListaVolumes([VolumeAchado(achados[0], '', 1)], avisos)
+    if falha_particao:                                       # partição que falhou: o número é o da partição, e o prefixo aparece sempre
+        return ListaVolumes([VolumeAchado(v, '/[Partição %d]' % n, n) for v, n in zip(achados, numeros)], avisos)
+    return ListaVolumes([VolumeAchado(v, '/[Partição %d]' % (i + 1), i + 1) for i, v in enumerate(achados)], avisos)
 
 
 class Parar(Exception):
