@@ -1,0 +1,12 @@
+{
+  "versao": 1,
+  "assinaturas": [
+    {"tipo": "TIFF", "grupo": "foto", "extensao": "tif", "cabecalho": "49492A00", "tamanho_max": 268435456, "validar": "tiff"},
+    {"tipo": "TIFF", "grupo": "foto", "extensao": "tif", "cabecalho": "4D4D002A", "tamanho_max": 268435456, "validar": "tiff"},
+    {"tipo": "ORF", "grupo": "foto", "extensao": "orf", "cabecalho": "4949524F", "tamanho_max": 268435456, "validar": "tiff"},
+    {"tipo": "ORF", "grupo": "foto", "extensao": "orf", "cabecalho": "49495253", "tamanho_max": 268435456, "validar": "tiff"},
+    {"tipo": "ORF", "grupo": "foto", "extensao": "orf", "cabecalho": "4D4D4F52", "tamanho_max": 268435456, "validar": "tiff"},
+    {"tipo": "RW2", "grupo": "foto", "extensao": "rw2", "cabecalho": "49495500", "tamanho_max": 268435456, "validar": "tiff"},
+    {"tipo": "RAF", "grupo": "foto", "extensao": "raf", "cabecalho": "46554A4946494C4D4343442D52415720", "tamanho_max": 268435456, "validar": "raf"}
+  ]
+}

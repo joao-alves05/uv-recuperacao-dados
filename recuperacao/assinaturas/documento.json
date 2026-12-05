@@ -1,0 +1,8 @@
+{
+  "versao": 1,
+  "assinaturas": [
+    {"tipo": "PDF", "grupo": "documento", "extensao": "pdf", "cabecalho": "25504446", "rodape": "2525454F46", "tamanho_max": 1073741824, "validar": "pdf"},
+    {"tipo": "DOC", "grupo": "documento", "extensao": "doc", "cabecalho": "D0CF11E0A1B11AE1", "tamanho_max": 268435456, "validar": "ole2"},
+    {"tipo": "RTF", "grupo": "documento", "extensao": "rtf", "cabecalho": "7B5C72746631", "tamanho_max": 67108864, "validar": "rtf"}
+  ]
+}

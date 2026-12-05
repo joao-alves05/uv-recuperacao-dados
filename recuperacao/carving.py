@@ -26,7 +26,8 @@ from .achados import GRUPOS, nome_gerado
 
 BLOCO_PADRAO = 4 * 1024 * 1024
 MODOS = ('rapida', 'profunda')
-CAMINHO_PADRAO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assinaturas.json')
+CAMINHO_PADRAO = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assinaturas')     # pasta: um .json por família
+MAX_DESLOCAMENTO = 65536
 MAX_CABECALHO = 32
 
 
@@ -64,8 +65,11 @@ class Catalogo:
                 raise ErroAssinaturas('Assinatura %s: extensão inválida.' % tipo)
             cab = _hex(l.get('cabecalho'), 'cabecalho', tipo)
             desl = l.get('cabecalho_offset', 0)
-            if type(desl) is not int or not 0 <= desl <= 512:
-                raise ErroAssinaturas('Assinatura %s: "cabecalho_offset" precisa ser um inteiro de 0 a 512.' % tipo)
+            if type(desl) is not int or not 0 <= desl <= MAX_DESLOCAMENTO:
+                raise ErroAssinaturas('Assinatura %s: "cabecalho_offset" precisa ser um inteiro de 0 a %d.'
+                                      % (tipo, MAX_DESLOCAMENTO))
+            if l.get('nota') is not None and not isinstance(l['nota'], str):
+                raise ErroAssinaturas('Assinatura %s: "nota" precisa ser um texto.' % tipo)
             tmax = l.get('tamanho_max')
             if type(tmax) is not int or tmax <= 0:
                 raise ErroAssinaturas('Assinatura %s: "tamanho_max" precisa ser um inteiro positivo.' % tipo)
@@ -82,17 +86,47 @@ class Catalogo:
         self.sobra = max([len(c) + d for c, d in self.grupos] or [0])
 
 
-def carregar(caminho=None):
+def _linhas_do_arquivo(caminho):
     try:
-        with open(caminho or CAMINHO_PADRAO, 'r', encoding='utf-8') as f:
+        with open(caminho, 'r', encoding='utf-8') as f:
             dados = json.load(f)
     except (OSError, ValueError) as e:
         raise ErroAssinaturas('Não consegui ler a tabela de assinaturas: %s' % e) from None
     linhas = dados.get('assinaturas') if isinstance(dados, dict) else None
     if not isinstance(linhas, list):
         raise ErroAssinaturas('A tabela de assinaturas precisa ter a lista "assinaturas".')
+    return linhas
+
+
+def _arquivos_da_pasta(pasta):
+    """Os .json da pasta: primeiro os das famílias, na ordem fixa de FAMILIAS, depois os outros, em ordem alfabética."""
+    try:
+        nomes = [n for n in os.listdir(pasta) if n.lower().endswith('.json')]
+    except OSError as e:
+        raise ErroAssinaturas('Não consegui ler a pasta de assinaturas: %s' % e) from None
+    ordem = {f + '.json': i for i, f in enumerate(validar.FAMILIAS)}
+    return sorted(nomes, key=lambda n: (ordem.get(n, len(ordem)), n))
+
+
+def carregar(caminho=None):
+    """`caminho` é um arquivo .json (uma tabela só) ou uma pasta com um .json por família (o padrão)."""
+    caminho = caminho or CAMINHO_PADRAO
+    if not os.path.isdir(caminho):
+        cat = Catalogo(_linhas_do_arquivo(caminho))
+        cat.caminho = caminho
+        return cat
+    linhas, vistas = [], {}
+    for nome in _arquivos_da_pasta(caminho):
+        for l in _linhas_do_arquivo(os.path.join(caminho, nome)):
+            if isinstance(l, dict):
+                chave = (l.get('tipo'), str(l.get('cabecalho')).upper(), l.get('cabecalho_offset', 0), l.get('forma'))
+                if chave in vistas:
+                    raise ErroAssinaturas('Assinatura %s (cabeçalho %s) repetida em %s e em %s.'
+                                          % (chave[0], chave[1], vistas[chave], nome))
+                vistas[chave] = nome
+            linhas.append(l)
     cat = Catalogo(linhas)
-    cat.caminho = caminho or CAMINHO_PADRAO
+    cat.caminho = caminho
     return cat
 
 

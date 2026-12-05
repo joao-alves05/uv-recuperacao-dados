@@ -535,7 +535,10 @@ class TestModosEBlocos(unittest.TestCase):
 class TestSomenteLeitura(unittest.TestCase):
     def test_modulos_do_motor_nao_abrem_nada_para_escrita(self):
         raiz = os.path.join(auxiliar.RAIZ, 'recuperacao')
-        for nome in ('carving.py', 'validar.py', os.path.join('tipos', 'varredura.py')):
+        validadores = sorted(os.path.join('validadores', n) for n in os.listdir(os.path.join(raiz, 'validadores'))
+                             if n.endswith('.py'))
+        self.assertGreaterEqual(len(validadores), 12)
+        for nome in ['carving.py', 'validar.py', os.path.join('tipos', 'varredura.py')] + validadores:
             with open(os.path.join(raiz, nome), encoding='utf-8') as f:
                 texto = f.read()
             for proibido in ('O_WRONLY', 'O_RDWR', 'O_CREAT', "'wb'", '"wb"', "'r+b'", "'ab'", "'w'", 'GENERIC_WRITE',
