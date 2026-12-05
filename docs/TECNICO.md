@@ -11,7 +11,7 @@ Serviço local com jobs gravados em disco e um painel que se reconecta. O contra
 | `recuperacao/tipos/imagem.py` | Cópia bit a bit com mapa de setores ruins (estilo ddrescue), inclusive CD/DVD |
 | `recuperacao/particoes.py`, `tipos/particoes.py` | Tabelas MBR/GPT/BSD/APM, busca de partição perdida e tabela proposta (`.json`, `.mbr`, `.gpt`) |
 | `recuperacao/sa/` | Sistemas de arquivos em Python puro, só leitura: FAT, exFAT, NTFS, ext, ISO 9660/Joliet/Rock Ridge, UDF |
-| `recuperacao/carving.py`, `validar.py`, `assinaturas.json` | Busca por assinatura e validação de cada arquivo |
+| `recuperacao/carving.py`, `validadores/` (fachada `validar.py`), `assinaturas/` (um .json por família) | Busca por assinatura e validação de cada arquivo |
 | `recuperacao/tipos/varredura.py`, `recuperar.py` | Jobs de varredura (sistema de arquivos, rápida, profunda) e de recuperação para o destino, com relatório |
 | `recuperacao/setores_ruins.py` | Cruza o mapa da imagem com os arquivos: trechos não lidos viram `lacunas.csv` |
 | `recuperacao/achados.py`, `rotas_*.py` | Tabela `achados` e as rotas de resultados, partições e árvore de pastas |

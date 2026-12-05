@@ -1,0 +1,225 @@
+# -*- coding: utf-8 -*-
+"""Validadores de vídeo: caixas ISO (MP4, MOV, HEIC, CR3, 3GP), MKV/WebM e MPEG-TS (TS, MTS)."""
+from ._base import (res, u32, u64, _data)
+from ._registro import validador
+
+
+# --- caixas ISO (MP4, MOV, HEIC, CR3, 3GP) ------------------------------------------------------------------------------------
+_CAIXAS = frozenset(b.encode() for b in (
+    'moov', 'mdat', 'free', 'skip', 'wide', 'pnot', 'uuid', 'meta', 'moof', 'mfra', 'sidx', 'styp', 'pdin', 'junk',
+    'idat', 'iloc', 'iinf', 'iprp', 'ssix', 'prft', 'emsg', 'PICT', 'prfl', 'cmov'))
+_MARCAS_HEIC = (b'heic', b'heix', b'hevc', b'hevx', b'heim', b'heis', b'mif1', b'msf1')
+_MARCAS_3GP = (b'3gp4', b'3gp5', b'3gp6', b'3ge6', b'3gg6')
+_MARCAS_3G2 = (b'3g2a', b'3g2b', b'3g2c')
+_EPOCA_1904 = 2082844800
+
+
+def _data_mvhd(j, pos, tam_caixa):
+    corpo = j.ler(pos + 8, min(tam_caixa - 8, 160))
+    i = corpo.find(b'mvhd')
+    if i < 0 or len(corpo) < i + 16:
+        return None
+    versao = corpo[i + 4]
+    criacao = u64(corpo, i + 8, False) if versao == 1 and len(corpo) >= i + 16 else u32(corpo, i + 8, False)
+    ts = criacao - _EPOCA_1904
+    if not 0 <= ts <= 4102444800:                  # de 1970 a 2100; fora disso é lixo (gmtime estoura com 64 bits)
+        return None
+    import time
+    t = time.gmtime(ts)
+    return _data(t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec)
+
+
+@validador('iso')
+def iso(j, off, limite, a):
+    cab = j.ler(off, 12)
+    if len(cab) < 12 or cab[4:8] != b'ftyp':
+        return None
+    if not 16 <= u32(cab, 0, False) <= 512:
+        return None
+    marca = cab[8:12]
+    fim = off + limite
+    pos = off
+    vistos = set()
+    data = None
+    truncado = False
+    primeira = True
+    while pos < fim:
+        h = j.ler(pos, 16)
+        if len(h) < 8:
+            break
+        tam, tp = u32(h, 0, False), h[4:8]
+        if not (tp == b'ftyp' if primeira else tp in _CAIXAS):
+            break
+        cab_tam = 8
+        if tam == 1:
+            if len(h) < 16:
+                break
+            tam, cab_tam = u64(h, 8, False), 16
+        elif tam == 0:
+            tam = j.tamanho - pos
+            truncado = True
+        if tam < cab_tam:
+            break
+        if tp == b'moov' and data is None:
+            data = _data_mvhd(j, pos, tam)
+        vistos.add(tp)
+        primeira = False
+        if pos + tam > fim:
+            pos, truncado = fim, True
+            break
+        pos += tam
+    if primeira:
+        return None
+    heic = marca in _MARCAS_HEIC
+    if heic:
+        tipo, ext, grupo = 'HEIC', 'heic', 'foto'
+    elif marca == b'crx ':                         # RAW da Canon (CR3): mesmas caixas, com moov + mdat
+        tipo, ext, grupo = 'CR3', 'cr3', 'foto'
+    elif marca in _MARCAS_3GP:
+        tipo, ext, grupo = '3GP', '3gp', 'video'
+    elif marca in _MARCAS_3G2:
+        tipo, ext, grupo = '3G2', '3g2', 'video'
+    elif marca == b'qt  ':
+        tipo, ext, grupo = 'MOV', 'mov', 'video'
+    elif marca in (b'M4A ', b'M4B ', b'M4P '):
+        tipo, ext, grupo = 'M4A', 'm4a', 'audio'
+    else:
+        tipo, ext, grupo = 'MP4', 'mp4', 'video'
+    completo = (b'meta' in vistos) if heic else (b'moov' in vistos and b'mdat' in vistos)
+    extra = {'tipo': tipo, 'extensao': ext, 'grupo': grupo, 'data': data}
+    if truncado or not completo:
+        return res(pos - off, 'parcial', 40 if truncado else 30, **extra)
+    return res(pos - off, 'bom', 100, **extra)
+
+
+# --- MKV / WebM (EBML) -------------------------------------------------------------------------------------------------
+_EBML_NIVEL1 = {0x114D9B74, 0x1549A966, 0x1654AE6B, 0x1F43B675, 0x1C53BB6B, 0x1254C367, 0x1043A770, 0x1941A469,
+                0xEC, 0xBF}              # SeekHead, Info, Tracks, Cluster, Cues, Tags, Chapters, Attachments, Void, CRC-32
+_EBML_CLUSTER = 0x1F43B675
+
+
+def _ebml_vint(b, o, ident=False):
+    """(valor, comprimento, desconhecido) do VINT em b[o:]; ident=True mantém o bit de marca (é um ID). None se inválido."""
+    if o >= len(b) or not b[o]:
+        return None
+    n = 9 - b[o].bit_length()
+    if n > (4 if ident else 8) or o + n > len(b):
+        return None
+    v = b[o] if ident else b[o] & ((1 << (8 - n)) - 1)
+    for x in b[o + 1:o + n]:
+        v = v << 8 | x
+    return v, n, (not ident and v == (1 << (7 * n)) - 1)
+
+
+@validador('mkv')
+def mkv(j, off, limite, a):
+    h = j.ler(off, 300)
+    if len(h) < 12 or h[:4] != bytes.fromhex('1A45DFA3'):
+        return None
+    t = _ebml_vint(h, 4)
+    if not t or t[2] or not 4 <= t[0] <= 250:
+        return None
+    ini_cab, fim_cab = 4 + t[1], 4 + t[1] + t[0]
+    doctype, p = None, ini_cab
+    while p < fim_cab:                                          # filhos do cabeçalho: só o DocType (42 82) interessa
+        i = _ebml_vint(h, p, True)
+        z = _ebml_vint(h, p + i[1]) if i else None
+        if not i or not z or z[2] or p + i[1] + z[1] + z[0] > fim_cab:
+            return None
+        if i[0] == 0x4282:
+            doctype = h[p + i[1] + z[1]:p + i[1] + z[1] + z[0]]
+        p += i[1] + z[1] + z[0]
+    if doctype not in (b'matroska', b'webm'):
+        return None
+    pos = off + fim_cab
+    s = j.ler(pos, 16)
+    i = _ebml_vint(s, 0, True)
+    z = _ebml_vint(s, i[1]) if i else None
+    if not i or i[0] != 0x18538067 or not z:
+        return None
+    pos += i[1] + z[1]
+    fim = off + limite
+    if not z[2]:
+        if z[0] > a['tamanho_max']:
+            return None
+        fim_seg = pos + z[0]
+        cortado = fim_seg > fim
+        fim_seg = min(fim_seg, fim)
+    else:
+        fim_seg, cortado = fim, False
+    primeiro = _ebml_vint(j.ler(pos, 4), 0, True)
+    if not primeiro or primeiro[0] not in _EBML_NIVEL1:
+        return None
+    clusters, dentro, parcial = 0, False, cortado
+    for _ in range(5000000):                                    # percorre os elementos de nível 1 (Cluster a Cluster)
+        if pos >= fim_seg:
+            break
+        e = j.ler(pos, 12)
+        i = _ebml_vint(e, 0, True)
+        z = _ebml_vint(e, i[1]) if i else None
+        nivel1 = bool(i) and i[0] in _EBML_NIVEL1
+        if not i or not z or not (nivel1 or dentro):
+            if (not i or not z) and len(e) < 12 and pos + len(e) >= fim_seg:
+                parcial, pos = True, fim_seg          # a mídia acaba no meio do cabeçalho do elemento
+            break
+        if nivel1:
+            dentro = False
+            clusters += i[0] == _EBML_CLUSTER
+        if z[2]:
+            if i[0] != _EBML_CLUSTER or not nivel1:
+                break
+            dentro = True                                       # Cluster de tamanho desconhecido (ao vivo): entra nele
+            pos += i[1] + z[1]
+            continue
+        prox = pos + i[1] + z[1] + z[0]
+        if prox > fim_seg:
+            parcial, pos = True, fim_seg                        # o elemento passa do fim: acabou no meio
+            break
+        pos = prox
+    else:
+        parcial = True
+    pos = min(pos, fim_seg)
+    web = doctype == b'webm'
+    extra = {'tipo': 'WEBM' if web else 'MKV', 'extensao': 'webm' if web else 'mkv', 'grupo': 'video'}
+    if parcial:
+        return res(pos - off, 'parcial', 40, **extra)
+    if not clusters:
+        return res(pos - off, 'parcial', 30, **extra)
+    return res(pos - off, 'bom', 100, **extra)
+
+
+# --- MPEG-TS (TS) e AVCHD (MTS/M2TS) ----------------------------------------------------------------------------------
+_TS_MIN_PACOTES = 5               # 0x47 é um byte comum: só vale com 5 sync seguidos no passo certo
+
+
+@validador('ts')
+def ts(j, off, limite, a):
+    """TS: pacotes de 188 bytes com 0x47 no primeiro. MTS/M2TS: 192 (4 de timestamp + 188), 0x47 no offset 4
+    (`cabecalho_offset` da assinatura). O arquivo vai até a cadência de sync quebrar; só pacote inteiro conta."""
+    desl = a.get('cabecalho_offset', 0)
+    passo = 192 if desl == 4 else 188
+    teste = j.ler(off, _TS_MIN_PACOTES * passo)       # leitura pequena primeiro: quase todo 0x47 do disco morre aqui
+    if len(teste) < _TS_MIN_PACOTES * passo or teste[desl::passo].count(0x47) != _TS_MIN_PACOTES:
+        return None
+    n, quebrou, bloco = 0, False, passo * 4096
+    while not quebrou:
+        ini = n * passo
+        dados = j.ler(off + ini, min(bloco, limite - ini))
+        if len(dados) < passo:
+            break
+        inteiros = len(dados) // passo
+        sync = dados[desl:inteiros * passo:passo]
+        bons = inteiros if sync.count(0x47) == inteiros else len(sync) - len(sync.lstrip(b'G'))
+        n += bons
+        quebrou = bons < inteiros
+        if len(dados) < min(bloco, limite - ini):      # a mídia acabou antes do pedido
+            break
+    if n < _TS_MIN_PACOTES:
+        return None
+    tam = n * passo
+    resto = 0 if quebrou else len(j.ler(off + tam, passo - 1))
+    if resto:
+        return res(tam, 'parcial', 60, tipo='MTS' if passo == 192 else 'TS', extensao='mts' if passo == 192 else 'ts',
+                   grupo='video')
+    return res(tam, 'bom', 100, tipo='MTS' if passo == 192 else 'TS', extensao='mts' if passo == 192 else 'ts',
+               grupo='video')

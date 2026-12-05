@@ -5,7 +5,7 @@
     python empacotar/construir.py              # dist/RecuperacaoDeDados.exe (pede administrador ao abrir)
     python empacotar/construir.py --sem-admin  # mesmo .exe sem o pedido de administrador (só para teste)
 
-O .exe leva o painel e a tabela de assinaturas dentro dele. Os dados (banco, token, logs, marca.json)
+O .exe leva o painel e a pasta de assinaturas (um .json por família) dentro dele. Os dados (banco, token, logs, marca.json)
 continuam em %LOCALAPPDATA%, como no programa em Python. O nome é neutro; a marca é a do marca.json.
 """
 import os
@@ -24,7 +24,7 @@ def argumentos(sem_admin=False, saida=None):
             '--collect-submodules', 'recuperacao',
             '--hidden-import', 'iniciar',
             '--add-data', os.path.join(RAIZ, 'recuperacao', 'painel') + sep + os.path.join('recuperacao', 'painel'),
-            '--add-data', os.path.join(RAIZ, 'recuperacao', 'assinaturas.json') + sep + 'recuperacao',
+            '--add-data', os.path.join(RAIZ, 'recuperacao', 'assinaturas') + sep + os.path.join('recuperacao', 'assinaturas'),
             '--distpath', saida or os.path.join(RAIZ, 'dist'),
             '--workpath', os.path.join(RAIZ, 'build'),
             '--specpath', os.path.join(RAIZ, 'build')]

@@ -60,7 +60,8 @@ class TestConstrucao(unittest.TestCase):
         self.assertIn('--onefile', args)
         dados = [args[i + 1] for i, a in enumerate(args) if a == '--add-data']
         self.assertTrue(any(os.path.join('recuperacao', 'painel') in d for d in dados))
-        self.assertTrue(any('assinaturas.json' in d for d in dados))
+        self.assertTrue(any(d.startswith(os.path.join(RAIZ, 'recuperacao', 'assinaturas') + os.pathsep) for d in dados))
+        self.assertFalse(any('assinaturas.json' in d for d in dados))
         self.assertTrue(args[-1].endswith(os.path.join('empacotar', 'entrada_exe.py')))
 
     def test_versao_de_teste_nao_pede_administrador(self):

@@ -1,0 +1,9 @@
+{
+  "versao": 1,
+  "assinaturas": [
+    {"tipo": "ZIP", "grupo": "compactado", "extensao": "zip", "cabecalho": "504B0304", "rodape": "504B0506", "tamanho_max": 4294967296, "validar": "zip"},
+    {"tipo": "RAR", "grupo": "compactado", "extensao": "rar", "cabecalho": "526172211A07", "tamanho_max": 4294967296, "validar": "rar"},
+    {"tipo": "7Z", "grupo": "compactado", "extensao": "7z", "cabecalho": "377ABCAF271C", "tamanho_max": 4294967296, "validar": "7z"},
+    {"tipo": "GZ", "grupo": "compactado", "extensao": "gz", "cabecalho": "1F8B08", "tamanho_max": 4294967296, "validar": "gz"}
+  ]
+}

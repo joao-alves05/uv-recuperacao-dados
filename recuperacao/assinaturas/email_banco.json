@@ -1,0 +1,6 @@
+{
+  "versao": 1,
+  "assinaturas": [
+    {"tipo": "SQLITE", "grupo": "banco", "extensao": "sqlite", "cabecalho": "53514C69746520666F726D6174203300", "tamanho_max": 4294967296, "validar": "sqlite"}
+  ]
+}

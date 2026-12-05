@@ -1,0 +1,306 @@
+# -*- coding: utf-8 -*-
+"""Validadores de áudio: MP3, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
+import re
+import struct
+import zlib
+
+from ._base import (res, u16, u32)
+from ._registro import validador
+
+
+# --- MP3 -------------------------------------------------------------------------------------------------------------
+_BR = {(3, 3): [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+       (3, 2): [32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384],
+       (3, 1): [32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448],
+       (2, 1): [32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256],
+       (2, 2): [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160],
+       (2, 3): [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]}
+_SR = {3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000]}
+
+
+def _quadro_mpeg(f):
+    """Tamanho do quadro MPEG de áudio que começa em f (4 bytes), ou None."""
+    if len(f) < 4 or f[0] != 0xFF or (f[1] & 0xE0) != 0xE0:
+        return None
+    ver, camada = (f[1] >> 3) & 3, 4 - ((f[1] >> 1) & 3)      # ver: 3 = MPEG1, 2 = MPEG2, 0 = 2.5; camada 1..3
+    br, sr, pad = f[2] >> 4, (f[2] >> 2) & 3, (f[2] >> 1) & 1
+    if ver == 1 or camada == 4 or br in (0, 15) or sr == 3:
+        return None
+    kbps = _BR[(3 if ver == 3 else 2, camada)][br - 1] * 1000
+    hz = _SR[ver][sr]
+    if camada == 1:
+        return (12 * kbps // hz + pad) * 4
+    return (144 if ver == 3 or camada == 2 else 72) * kbps // hz + pad
+
+
+@validador('mp3')
+def mp3(j, off, limite, a):
+    h = j.ler(off, 10)
+    if len(h) < 10 or h[:3] != b'ID3' or h[3] not in (2, 3, 4) or h[4] == 0xFF or any(b & 0x80 for b in h[6:10]):
+        return None
+    pos = off + 10 + (h[6] << 21 | h[7] << 14 | h[8] << 7 | h[9]) + (10 if h[3] == 4 and h[5] & 0x10 else 0)
+    fim = off + limite
+    quadros = 0
+    while pos + 4 <= fim:
+        n = _quadro_mpeg(j.ler(pos, 4))
+        if not n:
+            break
+        pos += n
+        quadros += 1
+    if quadros < 3:
+        return None
+    parou_por_falta = pos + 4 > fim
+    if not parou_por_falta and j.ler(pos, 3) == b'TAG':
+        pos += 128
+    if pos > fim:
+        return res(fim - off, 'parcial', 50)
+    if parou_por_falta:
+        return res(pos - off, 'parcial', 60)
+    return res(pos - off, 'bom', 90)
+
+
+# --- OGG (Vorbis, Opus, FLAC e Theora em Ogg) ---------------------------------------------------------------------------
+_OGG_REV = bytes(int('{:08b}'.format(i)[::-1], 2) for i in range(256))
+_OGG_CODECS = ((b'\x01vorbis', 'OGG', 'ogg', 'audio'), (b'OpusHead', 'OPUS', 'opus', 'audio'),
+               (b'\x7fFLAC', 'OGA', 'oga', 'audio'), (b'\x80theora', 'OGV', 'ogv', 'video'),
+               (b'Speex   ', 'OGG', 'ogg', 'audio'))
+
+
+def _crc_ogg(dados):
+    """CRC do Ogg: polinômio 0x04C11DB7 sem reflexão, início 0, sem xor final. Sai do zlib (refletido) com os bytes
+    invertidos bit a bit e o resultado invertido de volta, que é feito em C e roda a dezenas de MB/s."""
+    r = zlib.crc32(dados.translate(_OGG_REV), 0xFFFFFFFF) ^ 0xFFFFFFFF
+    return int('{:032b}'.format(r)[::-1], 2)
+
+
+def _ogg_pagina(j, pos, fim):
+    """(tamanho, tipo, serie, sequência, corpo_inicio) da página em pos, ou None se não é uma página Ogg íntegra."""
+    h = j.ler(pos, 27)
+    if len(h) < 27 or h[:4] != b'OggS' or h[4] != 0 or h[5] & 0xF8:
+        return None
+    n = h[26]
+    tab = j.ler(pos + 27, n)
+    if len(tab) < n:
+        return None
+    tam = 27 + n + sum(tab)
+    if pos + tam > fim:
+        return None
+    pag = j.ler(pos, tam)
+    if len(pag) < tam or _crc_ogg(pag[:22] + b'\x00\x00\x00\x00' + pag[26:]) != u32(pag, 22):
+        return None
+    return tam, h[5], u32(h, 14), u32(h, 18), pag[27 + n:27 + n + 8]
+
+
+@validador('ogg')
+def ogg(j, off, limite, a):
+    """Anda de página em página (27 bytes + tabela de segmentos), conferindo o CRC, o número de série e a sequência. O
+    fim é a página EOS (de todos os fluxos abertos); sem EOS, até a última página válida, como `parcial`. O codec vem
+    da primeira página (Vorbis/Speex = OGG, Opus, FLAC = OGA, Theora = OGV)."""
+    fim = off + limite
+    p = _ogg_pagina(j, off, fim)
+    if p is None or not p[1] & 2 or p[1] & 1:
+        return None
+    codec = next((c for c in _OGG_CODECS if p[4].startswith(c[0])), None)
+    if codec is None:
+        return None
+    pos, paginas, abertos, ultima = off, 0, set(), {}
+    while pos < fim:
+        p = _ogg_pagina(j, pos, fim)
+        if p is None:
+            break
+        tam, tp, serie, seq, _ = p
+        if tp & 2:                                     # BOS: fluxo novo (multiplexado, ou outro elo de um Ogg encadeado)
+            if serie in abertos:
+                break
+            if not abertos:
+                ultima.clear()
+            abertos.add(serie)
+            ultima[serie] = seq
+        elif serie not in abertos or seq != ultima[serie] + 1:
+            break                                      # fluxo desconhecido ou página perdida no meio
+        else:
+            ultima[serie] = seq
+        pos += tam
+        paginas += 1
+        if tp & 4:
+            abertos.discard(serie)
+            if not abertos:
+                prox = _ogg_pagina(j, pos, fim) if pos < fim else None
+                if prox is None or not prox[1] & 2:    # sem outro elo encadeado: acabou
+                    break
+    estado = 'bom' if paginas and not abertos else 'parcial'
+    if paginas < 2 and estado != 'bom':
+        return None
+    _, tipo, ext, grupo = codec
+    return res(pos - off, estado, 100 if estado == 'bom' else 50, tipo=tipo, extensao=ext, grupo=grupo)
+
+
+# --- FLAC nativo ---------------------------------------------------------------------------------------------------------
+_FLAC_SYNC = re.compile(rb'\xff[\xf8\xf9]')
+_FLAC_8 = []
+_FLAC_16 = []                          # tabela de 65536 entradas (2 bytes por passo), montada na primeira vez que precisa
+
+
+def _flac_tabelas():
+    for i in range(256):
+        r = i << 8
+        for _ in range(8):
+            r = ((r << 1) ^ 0x8005) & 0xFFFF if r & 0x8000 else (r << 1) & 0xFFFF
+        _FLAC_8.append(r)
+    _FLAC_16.extend(((x << 8) & 0xFFFF) ^ _FLAC_8[x >> 8] for x in range(65536))
+    _FLAC_16[:] = [((y << 8) & 0xFFFF) ^ _FLAC_8[y >> 8] for y in _FLAC_16]
+
+
+def _crc16_flac(dados):
+    """CRC-16 do FLAC (0x8005, sem reflexão, início 0). Dá 0 sobre o quadro inteiro, com o CRC no fim."""
+    if not _FLAC_8:
+        _flac_tabelas()
+    r = 0
+    n = len(dados) // 2
+    t = _FLAC_16
+    for w in struct.unpack('>%dH' % n, dados[:2 * n]):
+        r = t[r ^ w]
+    if len(dados) & 1:
+        r = ((r << 8) & 0xFFFF) ^ _FLAC_8[(r >> 8) ^ dados[-1]]
+    return r
+
+
+def _crc8_flac(dados):
+    r = 0
+    for b in dados:
+        r ^= b
+        for _ in range(8):
+            r = ((r << 1) ^ 0x07) & 0xFF if r & 0x80 else (r << 1) & 0xFF
+    return r
+
+
+def _flac_cab(b, i, max_bloco):
+    """(tamanho_do_cabeçalho, amostras) do quadro em b[i:] se o cabeçalho é válido (sync, campos e CRC-8), senão None."""
+    if len(b) < i + 7 or b[i] != 0xFF or b[i + 1] not in (0xF8, 0xF9):
+        return None
+    bs, sr, ch, sz = b[i + 2] >> 4, b[i + 2] & 15, b[i + 3] >> 4, (b[i + 3] >> 1) & 7
+    if bs == 0 or sr == 15 or ch > 10 or sz == 3 or b[i + 3] & 1:
+        return None
+    c = b[i + 4]
+    n = 8 - (~c & 0xFF).bit_length()                   # bytes do número do quadro (UTF-8 estendido)
+    n = 1 if n == 0 else n
+    if n == 1 and c >= 0x80 or n > 7:
+        return None
+    p = i + 4 + n
+    if len(b) < p + 5 or any(x & 0xC0 != 0x80 for x in b[i + 5:p]):
+        return None
+    if bs == 6:
+        amostras, p = b[p] + 1, p + 1
+    elif bs == 7:
+        amostras, p = u16(b, p, False) + 1, p + 2
+    else:
+        amostras = 192 if bs == 1 else 576 << (bs - 2) if bs <= 5 else 256 << (bs - 8)
+    p += {12: 1, 13: 2, 14: 2}.get(sr, 0)
+    if len(b) < p + 1 or amostras > max_bloco or _crc8_flac(b[i:p]) != b[p]:
+        return None
+    return p + 1 - i, amostras
+
+
+@validador('flac')
+def flac(j, off, limite, a):
+    """`fLaC` + STREAMINFO (obrigatório, com o total de amostras) + os quadros. Sem decodificar o áudio: anda de
+    cabeçalho de quadro (sync + CRC-8) em cabeçalho, e um quadro só vale quando o CRC-16 dele fecha em 0 no ponto
+    onde o próximo começa. O último quadro fecha pelo total de amostras do STREAMINFO (CRC-16 em 0 no fim); sem total,
+    só se acabar exatamente no fim dos dados. O fim é o do último quadro verificado; falta de quadros = `parcial`."""
+    fim = off + limite
+    h = j.ler(off, 8)
+    if len(h) < 8 or h[:4] != b'fLaC' or h[4] & 0x7F or h[5:8] != b'\x00\x00\x22':
+        return None
+    si = j.ler(off + 8, 34)
+    if len(si) < 34:
+        return None
+    min_b, max_b = u16(si, 0, False), u16(si, 2, False)
+    min_f, max_f = int.from_bytes(si[4:7], 'big'), int.from_bytes(si[7:10], 'big')
+    pacote = int.from_bytes(si[10:18], 'big')
+    taxa, total = pacote >> 44, pacote & ((1 << 36) - 1)
+    if min_b < 16 or max_b < min_b or not 0 < taxa <= 655350 or (min_f and max_f and min_f > max_f):
+        return None
+    pos, ultimo, n_blocos = off + 42, h[4] >> 7, 0
+    while not ultimo:                                  # demais blocos de metadados (Vorbis comment, picture, padding...)
+        bh = j.ler(pos, 4)
+        if len(bh) < 4 or bh[0] & 0x7F == 127 or n_blocos > 4096:
+            return None
+        ultimo = bh[0] >> 7
+        pos += 4 + int.from_bytes(bh[1:4], 'big')
+        n_blocos += 1
+        if pos > fim:
+            return None
+    teto_q = max_f + 64 if max_f else 1 << 20          # tamanho máximo de um quadro
+    buf, base = j.ler(pos, 1 << 20), pos
+    cab = _flac_cab(buf, 0, max_b)
+    if cab is None:
+        return None
+    ini, amostras, fechado = 0, 0, pos                 # `ini`: posição do quadro atual em buf; `fechado`: fim absoluto do último verificado
+
+    def mais():
+        nonlocal buf
+        novo = j.ler(base + len(buf), min(1 << 20, fim - base - len(buf)))
+        buf += novo
+        return bool(novo)
+
+    estado = 'parcial'
+    while True:
+        hdr, n_q = cab
+        ultimo_q = bool(total) and amostras + n_q >= total
+        achou = None
+        busca, falhas = ini + hdr, 0
+        while not ultimo_q:
+            m = _FLAC_SYNC.search(buf, busca)
+            if m is None:
+                antes = len(buf)
+                if len(buf) - ini > teto_q or not mais():
+                    break
+                busca = max(busca, antes - 1)
+                continue
+            c = m.start()
+            if c - ini > teto_q:
+                break
+            if len(buf) < c + 24 and mais():
+                continue
+            nc = _flac_cab(buf, c, max_b)
+            if nc is None:
+                busca = c + 1
+                continue
+            if _crc16_flac(buf[ini:c]) == 0:
+                achou = (c, nc)
+                break
+            falhas += 1
+            if falhas >= 8:
+                break
+            busca = c + 1
+        if achou:
+            c, cab = achou
+            amostras += n_q
+            fechado = base + c
+            buf, base, ini = buf[c:], base + c, 0
+            continue
+        # sem quadro seguinte verificado: o atual fecha no fim dos dados, ou, sendo o último pelo total, onde o CRC-16 zera
+        while len(buf) - ini < teto_q and mais():
+            pass
+        resto = buf[ini:ini + teto_q] if ultimo_q else buf[ini:]
+        e = None
+        if ultimo_q:
+            r = 0
+            for k in range(len(resto)):
+                b = resto[k]
+                r = ((r << 8) & 0xFFFF) ^ _FLAC_8[(r >> 8) ^ b]
+                if k + 1 >= hdr + 3 and r == 0:
+                    e = k + 1
+                    break
+        elif len(resto) <= teto_q:                     # tem de acabar no fim dos dados (zeros de enchimento depois valem)
+            ate = len(resto.rstrip(b'\x00'))              # CRC-16 sem xor final: zeros depois do CRC mantêm o resultado em 0
+            e = next((x for x in (ate, ate + 1, ate + 2) if hdr + 3 <= x <= len(resto) and _crc16_flac(resto[:x]) == 0), None)
+        if e is not None:
+            amostras += n_q
+            fechado = base + ini + e
+            if not total or amostras >= total:
+                estado = 'bom'
+        break
+    if not amostras:
+        return None
+    return res(fechado - off, estado, 100 if estado == 'bom' else 50, tipo='FLAC', extensao='flac', grupo='audio')

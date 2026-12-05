@@ -1,0 +1,9 @@
+{
+  "versao": 1,
+  "assinaturas": [
+    {"tipo": "WAV", "grupo": "audio", "extensao": "wav", "cabecalho": "52494646", "forma": "WAVE", "tamanho_max": 4294967296, "validar": "riff"},
+    {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "494433", "tamanho_max": 268435456, "validar": "mp3"},
+    {"tipo": "OGG", "grupo": "audio", "extensao": "ogg", "cabecalho": "4F676753", "tamanho_max": 536870912, "validar": "ogg"},
+    {"tipo": "FLAC", "grupo": "audio", "extensao": "flac", "cabecalho": "664C6143", "tamanho_max": 1073741824, "validar": "flac"}
+  ]
+}
