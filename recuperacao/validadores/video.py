@@ -139,7 +139,8 @@ def mkv(j, off, limite, a):
         return None
     pos += i[1] + z[1]
     fim = off + limite
-    if not z[2]:
+    conhecido = not z[2]
+    if conhecido:
         if z[0] > a['tamanho_max']:
             return None
         fim_seg = pos + z[0]
@@ -178,6 +179,8 @@ def mkv(j, off, limite, a):
         pos = prox
     else:
         parcial = True
+    if not parcial and conhecido and pos < fim_seg:
+        parcial = True                                          # Segment de tamanho conhecido, mas zeros/lixo no meio
     pos = min(pos, fim_seg)
     web = doctype == b'webm'
     extra = {'tipo': 'WEBM' if web else 'MKV', 'extensao': 'webm' if web else 'mkv', 'grupo': 'video'}
