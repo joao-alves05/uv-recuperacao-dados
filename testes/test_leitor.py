@@ -148,7 +148,9 @@ class TestSomenteLeituraDoModulo(unittest.TestCase):
         """Intercepta as chamadas do kernel32 que o módulo faria e confere que só há as de leitura."""
         fonte = inspect.getsource(leitor.ApiWindows)
         chamadas = set(__import__('re').findall(r'self\.k\.(\w+)\(', fonte))
-        self.assertEqual(chamadas, {'CreateFileW', 'DeviceIoControl', 'SetFilePointerEx', 'ReadFile', 'CloseHandle'})
+        # GetDriveTypeW (d26bb5c) só pergunta o tipo da unidade, para o TOC ser lido só em CD/DVD: é consulta
+        self.assertEqual(chamadas, {'CreateFileW', 'DeviceIoControl', 'SetFilePointerEx', 'ReadFile', 'CloseHandle',
+                                    'GetDriveTypeW'})
 
     def test_reconhece_caminhos_de_dispositivo_sem_tocar_no_disco(self):
         for ok in ('\\\\.\\PhysicalDrive0', '\\\\.\\physicaldrive12', '\\\\.\\C:', '/dev/sda', '/dev/nvme0n1', '/dev/sr0'):
