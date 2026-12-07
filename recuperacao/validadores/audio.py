@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de áudio: MP3, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
+"""Validadores de áudio: MP3 (com e sem ID3), OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
 import re
 import struct
 import zlib
@@ -57,6 +57,38 @@ def mp3(j, off, limite, a):
     if parou_por_falta:
         return res(pos - off, 'parcial', 60)
     return res(pos - off, 'bom', 90)
+
+
+@validador('mp3_sem_id3')
+def mp3_sem_id3(j, off, limite, a):
+    """MP3 que começa direto no quadro (sem ID3v2): a sincronia de 2 bytes é curta e comum demais, então só vale uma
+    cadeia de 12 ou mais quadros seguidos (cada um pelo tamanho que o cabeçalho anterior prevê), todos com a mesma
+    versão, camada, taxa de amostragem e modo de canais (o bitrate pode variar: VBR). O fim é o último quadro inteiro,
+    mais o TAG do ID3v1 (128 bytes) se vier; quadro cujo fim passa do limite deixa o achado `parcial`."""
+    fim = off + limite
+    pos, quadros, ref, cortado = off, 0, None, False
+    while pos + 4 <= fim:
+        f = j.ler(pos, 4)
+        n = _quadro_mpeg(f)
+        if not n or len(f) < 4 or f[3] & 3 == 2:                   # emphasis 2 é reservado
+            break
+        chave = (f[1] & 0xFE, f[2] & 0x0C, f[3] & 0xC0)
+        if ref is None:
+            ref = chave
+        elif chave != ref:
+            break
+        if pos + n > fim:
+            cortado = True
+            break
+        pos += n
+        quadros += 1
+    if quadros < 12:
+        return None
+    if cortado:
+        return res(pos - off, 'parcial', 50)
+    if pos + 128 <= fim and j.ler(pos, 3) == b'TAG':
+        pos += 128
+    return res(pos - off, 'bom', 75)
 
 
 # --- OGG (Vorbis, Opus, FLAC e Theora em Ogg) ---------------------------------------------------------------------------

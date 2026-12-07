@@ -3,6 +3,10 @@
   "assinaturas": [
     {"tipo": "WAV", "grupo": "audio", "extensao": "wav", "cabecalho": "52494646", "forma": "WAVE", "tamanho_max": 4294967296, "validar": "riff"},
     {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "494433", "tamanho_max": 268435456, "validar": "mp3"},
+    {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "FFFB", "tamanho_max": 268435456, "validar": "mp3_sem_id3", "nota": "sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros"},
+    {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "FFFA", "tamanho_max": 268435456, "validar": "mp3_sem_id3", "nota": "sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros"},
+    {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "FFF3", "tamanho_max": 268435456, "validar": "mp3_sem_id3", "nota": "sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros"},
+    {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "FFF2", "tamanho_max": 268435456, "validar": "mp3_sem_id3", "nota": "sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros"},
     {"tipo": "OGG", "grupo": "audio", "extensao": "ogg", "cabecalho": "4F676753", "tamanho_max": 536870912, "validar": "ogg"},
     {"tipo": "FLAC", "grupo": "audio", "extensao": "flac", "cabecalho": "664C6143", "tamanho_max": 1073741824, "validar": "flac"}
   ]
