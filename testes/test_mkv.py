@@ -70,6 +70,16 @@ class Mkv(unittest.TestCase):
             r = validar_mkv(corte)
             self.assertEqual((r['estado'], r['tamanho']), ('parcial', len(corte)), conhecido)
 
+    def test_tamanho_conhecido_com_zeros_ou_lixo_no_meio_e_parcial(self):
+        arq = bytearray(mkv())
+        ini = len(cabecalho()) + 4 + len(vint(len(corpo()))) + len(corpo(0)) + 2 * len(cluster(0, 0))   # começo do 3o Cluster
+        for dano in (bytes(len(cluster(2, 2))), A.aleatorio(len(cluster(2, 2)), 9)):
+            d = bytearray(arq)
+            d[ini:ini + len(dano)] = dano
+            r = validar_mkv(bytes(d))
+            self.assertEqual((r['estado'], r['tamanho']), ('parcial', ini), dano[:2])
+        self.assertEqual(validar_mkv(bytes(arq))['estado'], 'bom')
+
     def test_lixo_com_o_cabecalho_nao_vira_achado(self):
         for lixo in (b'\x1a\x45\xdf\xa3' + A.aleatorio(2000, 1), cabecalho() + A.aleatorio(2000, 2),
                      cabecalho(b'outro') + el(b'\x18\x53\x80\x67', corpo(1)), cabecalho() + bytes(2000)):
