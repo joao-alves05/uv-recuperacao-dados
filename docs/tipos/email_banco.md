@@ -6,3 +6,17 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 |---|---|---|---|---|---|---|---|---|
 | SQLITE | sqlite | banco | 53514C69746520666F726D6174203300 | 0 |  | 4294967296 | sqlite |  |
 | PST | pst | documento | 2142444E | 0 |  | 68719476736 | pst | Outlook PST/OST/PAB (!BDN): o fim vem do ibFileEof do cabeçalho; tipo e extensão pelo wMagicClient |
+| DBF | dbf | banco | 02 | 0 |  | 2147483648 | dbf | dBase/FoxPro/Clipper (1 byte de versão): só vale com data, campos, tam_cab, tam_reg e marcas de apagado coerentes; fim = cab + n*reg + 1 (1A) |
+| DBF | dbf | banco | 03 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 04 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 05 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 30 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 31 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 32 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 43 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 63 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 83 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | 8B | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | CB | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | F5 | 0 |  | 2147483648 | dbf |  |
+| DBF | dbf | banco | FB | 0 |  | 2147483648 | dbf |  |

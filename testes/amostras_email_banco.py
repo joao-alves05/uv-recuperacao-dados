@@ -45,3 +45,24 @@ def pst(cliente=b'SM', versao=23, eof=0x42600, semente=7):
     for ib in range(0x4400, eof, 0x3E000):                  # cada mapa de alocação termina com o trailer 0x84
         dados[ib + 512 - tr: ib + 512 - tr + 2] = b'\x84\x84'
     return bytes(dados)
+
+
+# --- DBF -------------------------------------------------------------------------------------------------------
+CAMPOS_DBF = (('NOME', 'C', 20, 0), ('VALOR', 'N', 10, 2), ('DATA', 'D', 8, 0), ('ATIVO', 'L', 1, 0))
+
+
+def dbf(n=50, versao=0x03, campos=CAMPOS_DBF, costas=0, fim=True):
+    """Tabela dBase: cabeçalho, descritores de 32 bytes, 0D, (263 bytes do VFP), n registros e o 1A do fim."""
+    reg = 1 + sum(c[2] for c in campos)
+    cab = 32 + 32 * len(campos) + 1 + costas
+    h = bytearray(32)
+    h[0] = versao
+    h[1:4] = bytes([124, 5, 17])                            # 2024-05-17
+    struct.pack_into('<IHH', h, 4, n, cab, reg)
+    desc = b''
+    for nome, tp, tam, dec in campos:
+        desc += nome.encode().ljust(11, b'\0') + tp.encode() + bytes(4) + bytes([tam, dec]) + bytes(14)
+    corpo = b''
+    for i in range(n):
+        corpo += b' ' + b''.join((b'%s%d' % (c[0].encode(), i)).ljust(c[2])[:c[2]] for c in campos)
+    return bytes(h) + desc + b'\r' + bytes(costas) + corpo + (b'\x1a' if fim else b'')
