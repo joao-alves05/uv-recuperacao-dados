@@ -4,6 +4,7 @@
     {"tipo": "JPG", "grupo": "foto", "extensao": "jpg", "cabecalho": "FFD8FF", "rodape": "FFD9", "tamanho_max": 134217728, "validar": "jpg"},
     {"tipo": "PNG", "grupo": "foto", "extensao": "png", "cabecalho": "89504E470D0A1A0A", "rodape": "49454E44AE426082", "tamanho_max": 134217728, "validar": "png"},
     {"tipo": "GIF", "grupo": "foto", "extensao": "gif", "cabecalho": "47494638", "rodape": "003B", "tamanho_max": 67108864, "validar": "gif"},
-    {"tipo": "BMP", "grupo": "foto", "extensao": "bmp", "cabecalho": "424D", "tamanho_max": 268435456, "validar": "bmp"}
+    {"tipo": "BMP", "grupo": "foto", "extensao": "bmp", "cabecalho": "424D", "tamanho_max": 268435456, "validar": "bmp"},
+    {"tipo": "WEBP", "grupo": "foto", "extensao": "webp", "cabecalho": "52494646", "forma": "WEBP", "tamanho_max": 268435456, "validar": "webp", "nota": "RIFF com forma WEBP; o fim é o tamanho do RIFF + 8, conferindo os pedaços VP8, VP8L e VP8X"}
   ]
 }
