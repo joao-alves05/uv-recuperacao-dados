@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de imagem: JPG, PNG, GIF, BMP e WebP."""
+"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP e ICO/CUR."""
 import bisect
 import re
 import struct
@@ -352,3 +352,52 @@ def webp(j, off, limite, a):
     if not any(v in vistos for v in _WEBP_IMAGENS):
         return res(tam, 'parcial', 40, largura=largura, altura=altura)
     return res(tam, 'bom', 100, largura=largura, altura=altura)
+
+
+# --- ICO e CUR ------------------------------------------------------------------------------------------------------------
+@validador('ico')
+def ico(j, off, limite, a):
+    """Ícone (tipo 1) ou cursor (tipo 2). O cabeçalho (00 00 01 00) é fraco, então a estrutura é conferida inteira:
+    contagem de 1 a 64, bytes reservados zero, a primeira imagem logo depois do diretório e cada imagem começando em
+    PNG ou em BITMAPINFOHEADER. O fim é o maior deslocamento + tamanho."""
+    h = j.ler(off, 6)
+    tipo = 2 if a['tipo'] == 'CUR' else 1
+    if len(h) < 6 or u16(h, 0) != 0 or u16(h, 2) != tipo:
+        return None
+    n = u16(h, 4)
+    if not 1 <= n <= 64:
+        return None
+    dirs = j.ler(off + 6, 16 * n)
+    inicio_dados = 6 + 16 * n
+    if len(dirs) < 16 * n:
+        return None
+    fim_max, cortado = inicio_dados, False
+    largura = altura = 0
+    for k in range(n):
+        e = dirs[16 * k: 16 * k + 16]
+        w, hh, reservado = e[0], e[1], e[3]
+        tam, desl = u32(e, 8), u32(e, 12)
+        bits = u16(e, 6)
+        if reservado != 0 or tam < 8 or desl < inicio_dados or desl + tam > a['tamanho_max']:
+            return None
+        if k == 0 and desl != inicio_dados:
+            return None
+        if tipo == 1 and (u16(e, 4) > 1 or bits not in (0, 1, 2, 4, 8, 16, 24, 32)):
+            return None
+        if desl + tam > limite:
+            cortado = True
+        c = j.ler(off + desl, 16) if desl + 16 <= limite else b''
+        if len(c) < 16:
+            if k == 0:
+                return None                                  # nem o começo da primeira imagem dá para conferir
+        else:
+            png_ok = c[:8] == bytes.fromhex('89504e470d0a1a0a') and c[12:16] == b'IHDR'
+            bmp_ok = u32(c, 0) == 40 and u32(c, 4) == (w or 256)
+            if not (png_ok or bmp_ok):
+                return None
+        fim_max = max(fim_max, desl + tam)
+        if (w or 256) * (hh or 256) >= largura * altura:
+            largura, altura = (w or 256), (hh or 256)
+    if cortado:
+        return res(limite, 'parcial', 50, largura=largura, altura=altura)
+    return res(fim_max, 'bom', 100, largura=largura, altura=altura)

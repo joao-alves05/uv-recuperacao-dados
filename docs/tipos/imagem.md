@@ -9,3 +9,5 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | GIF | gif | foto | 47494638 | 0 | 003B | 67108864 | gif |  |
 | BMP | bmp | foto | 424D | 0 |  | 268435456 | bmp |  |
 | WEBP | webp | foto | 52494646 | 0 |  | 268435456 | webp | RIFF com forma WEBP; o fim é o tamanho do RIFF + 8, conferindo os pedaços VP8, VP8L e VP8X |
+| ICO | ico | foto | 00000100 | 0 |  | 33554432 | ico | Ícone; cabeçalho curto, então a estrutura é conferida inteira (contagem 1 a 64, primeira imagem após o diretório, cada imagem em PNG ou bitmap); o fim é o maior deslocamento + tamanho |
+| CUR | cur | foto | 00000200 | 0 |  | 33554432 | ico | Cursor; mesma estrutura do ícone, com o ponto quente no lugar de planos e bits |
