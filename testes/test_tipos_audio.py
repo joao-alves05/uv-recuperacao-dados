@@ -91,5 +91,43 @@ class Mp3SemId3(Tipo, unittest.TestCase):
         self.assertEqual(r['tamanho'], len(a))
 
 
+class AacAdts(Tipo, unittest.TestCase):
+    NOME, TIPO, EXT, CAB = 'aac_adts', 'AAC', 'aac', bytes.fromhex('fff150801c1ffc')
+
+    def amostra(self):
+        return AA.aac_adts(15)
+
+    def corte(self, arq, fins):
+        return fins[11] + 50, fins[11]
+
+    def test_as_quatro_sincronias_valem(self):
+        for kw in ({}, {'id_mpeg2': True}, {'crc': True}, {'id_mpeg2': True, 'crc': True}):
+            arq, _ = AA.aac_adts(12, **kw)
+            r = validador(self.NOME, arq + bytes(2000))
+            self.assertEqual((r['estado'], r['tamanho']), ('bom', len(arq)), kw)
+
+    def test_nove_quadros_nao_bastam_e_dez_bastam(self):
+        self.assertIsNone(validador(self.NOME, AA.aac_adts(9)[0] + bytes(2000)))
+        self.assertIsNotNone(validador(self.NOME, AA.aac_adts(10)[0] + bytes(2000)))
+
+    def test_mudar_o_numero_de_canais_encerra_a_cadeia(self):
+        a, _ = AA.aac_adts(11, canais=2)
+        b, _ = AA.aac_adts(5, canais=1)
+        r = validador(self.NOME, a + b)
+        self.assertEqual(r['tamanho'], len(a))
+
+    def test_nao_rouba_o_mp3_nem_o_mp3_rouba_o_aac(self):
+        mp3, _ = AA.mp3_sem_id3(20)
+        aac, _ = AA.aac_adts(15)
+        self.assertIsNone(validador('aac_adts', mp3 + bytes(2000)))
+        self.assertIsNone(validador('mp3_sem_id3', aac + bytes(2000)))
+        vao = 1024 - (1024 + len(mp3)) % 512                       # o AAC começa em início de setor (modo rápida)
+        img = A.aleatorio(1024, 3) + mp3 + A.aleatorio(vao, 4) + aac + A.aleatorio(1024, 5)
+        for modo in ('rapida', 'profunda'):
+            achados = varrer(img, modo)[0]
+            self.assertEqual([(a['tipo'], a['offset'], a['tamanho'], a['estado']) for a in achados],
+                             [('MP3', 1024, len(mp3), 'bom'), ('AAC', 1024 + len(mp3) + vao, len(aac), 'bom')], modo)
+
+
 if __name__ == '__main__':
     unittest.main()

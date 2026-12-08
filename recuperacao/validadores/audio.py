@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de áudio: MP3 (com e sem ID3), OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
+"""Validadores de áudio: MP3 (com e sem ID3), AAC ADTS, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
 import re
 import struct
 import zlib
@@ -89,6 +89,40 @@ def mp3_sem_id3(j, off, limite, a):
     if pos + 128 <= fim and j.ler(pos, 3) == b'TAG':
         pos += 128
     return res(pos - off, 'bom', 75)
+
+
+# --- AAC ADTS --------------------------------------------------------------------------------------------------------
+def _quadro_adts(f):
+    """(tamanho, chave de coerência) do quadro ADTS que começa em f (7 bytes), ou None."""
+    if len(f) < 7 or f[0] != 0xFF or f[1] & 0xF6 != 0xF0:           # sync de 12 bits, camada 00
+        return None
+    sfi, canais = (f[2] >> 2) & 15, ((f[2] & 1) << 2) | (f[3] >> 6)
+    n = ((f[3] & 3) << 11) | (f[4] << 3) | (f[5] >> 5)
+    if sfi > 12 or canais == 0 or n < (7 if f[1] & 1 else 9):         # CRC (protection_absent = 0) pede 9 bytes de cabeçalho
+        return None
+    return n, (f[1] & 0x09, f[2] >> 2, canais)
+
+
+@validador('aac_adts')
+def aac_adts(j, off, limite, a):
+    """AAC em ADTS: cada quadro traz o próprio comprimento (13 bits), então a cadeia anda de cabeçalho em cabeçalho.
+    Vale com 10 ou mais quadros seguidos com o mesmo ID, perfil, taxa e canais. O fim é o último quadro inteiro; quadro
+    que passa do limite deixa o achado `parcial`. Não pega MP3: a camada de um quadro MPEG de áudio nunca é 00."""
+    fim = off + limite
+    pos, quadros, ref, cortado = off, 0, None, False
+    while pos + 7 <= fim:
+        q = _quadro_adts(j.ler(pos, 7))
+        if q is None or (ref is not None and q[1] != ref):
+            break
+        ref = q[1]
+        if pos + q[0] > fim:
+            cortado = True
+            break
+        pos += q[0]
+        quadros += 1
+    if quadros < 10:
+        return None
+    return res(pos - off, 'parcial' if cortado else 'bom', 50 if cortado else 75)
 
 
 # --- OGG (Vorbis, Opus, FLAC e Theora em Ogg) ---------------------------------------------------------------------------

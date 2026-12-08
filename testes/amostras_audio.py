@@ -19,3 +19,17 @@ def mp3_sem_id3(quadros=20, tag=False, semente=1, cab=b'\xff\xfb\x90\x00'):
     if tag:
         out += b'TAG' + aleatorio(125, semente + 999)
     return out, fins
+
+
+def aac_adts(quadros=15, semente=1, id_mpeg2=False, crc=False, canais=2):
+    """ADTS LC, 44,1 kHz; os comprimentos variam de quadro em quadro, como num AAC real."""
+    out, fins = b'', []
+    for i in range(quadros):
+        n = 180 + (i * 37) % 120
+        cab = 7 + (2 if crc else 0)
+        b1 = 0xF0 | (0x08 if id_mpeg2 else 0) | (0 if crc else 1)
+        h = bytes([0xFF, b1, (1 << 6) | (4 << 2) | (canais >> 2), ((canais & 3) << 6) | (n >> 11),
+                   (n >> 3) & 0xFF, ((n & 7) << 5) | 0x1F, 0xFC])
+        out += h + aleatorio(n - 7, semente + i)
+        fins.append(len(out))
+    return out, fins

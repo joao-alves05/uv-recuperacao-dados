@@ -7,6 +7,10 @@
     {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "FFFA", "tamanho_max": 268435456, "validar": "mp3_sem_id3", "nota": "sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros"},
     {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "FFF3", "tamanho_max": 268435456, "validar": "mp3_sem_id3", "nota": "sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros"},
     {"tipo": "MP3", "grupo": "audio", "extensao": "mp3", "cabecalho": "FFF2", "tamanho_max": 268435456, "validar": "mp3_sem_id3", "nota": "sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros"},
+    {"tipo": "AAC", "grupo": "audio", "extensao": "aac", "cabecalho": "FFF1", "tamanho_max": 268435456, "validar": "aac_adts", "nota": "ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits"},
+    {"tipo": "AAC", "grupo": "audio", "extensao": "aac", "cabecalho": "FFF9", "tamanho_max": 268435456, "validar": "aac_adts", "nota": "ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits"},
+    {"tipo": "AAC", "grupo": "audio", "extensao": "aac", "cabecalho": "FFF0", "tamanho_max": 268435456, "validar": "aac_adts", "nota": "ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits"},
+    {"tipo": "AAC", "grupo": "audio", "extensao": "aac", "cabecalho": "FFF8", "tamanho_max": 268435456, "validar": "aac_adts", "nota": "ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits"},
     {"tipo": "OGG", "grupo": "audio", "extensao": "ogg", "cabecalho": "4F676753", "tamanho_max": 536870912, "validar": "ogg"},
     {"tipo": "FLAC", "grupo": "audio", "extensao": "flac", "cabecalho": "664C6143", "tamanho_max": 1073741824, "validar": "flac"}
   ]

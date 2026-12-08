@@ -10,5 +10,9 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | MP3 | mp3 | audio | FFFA | 0 |  | 268435456 | mp3_sem_id3 | sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros |
 | MP3 | mp3 | audio | FFF3 | 0 |  | 268435456 | mp3_sem_id3 | sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros |
 | MP3 | mp3 | audio | FFF2 | 0 |  | 268435456 | mp3_sem_id3 | sem ID3: 12 ou mais quadros seguidos com os mesmos parâmetros |
+| AAC | aac | audio | FFF1 | 0 |  | 268435456 | aac_adts | ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits |
+| AAC | aac | audio | FFF9 | 0 |  | 268435456 | aac_adts | ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits |
+| AAC | aac | audio | FFF0 | 0 |  | 268435456 | aac_adts | ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits |
+| AAC | aac | audio | FFF8 | 0 |  | 268435456 | aac_adts | ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits |
 | OGG | ogg | audio | 4F676753 | 0 |  | 536870912 | ogg |  |
 | FLAC | flac | audio | 664C6143 | 0 |  | 1073741824 | flac |  |
