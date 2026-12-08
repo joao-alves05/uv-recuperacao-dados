@@ -5,6 +5,8 @@
     {"tipo": "PNG", "grupo": "foto", "extensao": "png", "cabecalho": "89504E470D0A1A0A", "rodape": "49454E44AE426082", "tamanho_max": 134217728, "validar": "png"},
     {"tipo": "GIF", "grupo": "foto", "extensao": "gif", "cabecalho": "47494638", "rodape": "003B", "tamanho_max": 67108864, "validar": "gif"},
     {"tipo": "BMP", "grupo": "foto", "extensao": "bmp", "cabecalho": "424D", "tamanho_max": 268435456, "validar": "bmp"},
-    {"tipo": "WEBP", "grupo": "foto", "extensao": "webp", "cabecalho": "52494646", "forma": "WEBP", "tamanho_max": 268435456, "validar": "webp", "nota": "RIFF com forma WEBP; o fim é o tamanho do RIFF + 8, conferindo os pedaços VP8, VP8L e VP8X"}
+    {"tipo": "WEBP", "grupo": "foto", "extensao": "webp", "cabecalho": "52494646", "forma": "WEBP", "tamanho_max": 268435456, "validar": "webp", "nota": "RIFF com forma WEBP; o fim é o tamanho do RIFF + 8, conferindo os pedaços VP8, VP8L e VP8X"},
+    {"tipo": "ICO", "grupo": "foto", "extensao": "ico", "cabecalho": "00000100", "tamanho_max": 33554432, "validar": "ico", "nota": "Ícone; cabeçalho curto, então a estrutura é conferida inteira (contagem 1 a 64, primeira imagem após o diretório, cada imagem em PNG ou bitmap); o fim é o maior deslocamento + tamanho"},
+    {"tipo": "CUR", "grupo": "foto", "extensao": "cur", "cabecalho": "00000200", "tamanho_max": 33554432, "validar": "ico", "nota": "Cursor; mesma estrutura do ícone, com o ponto quente no lugar de planos e bits"}
   ]
 }

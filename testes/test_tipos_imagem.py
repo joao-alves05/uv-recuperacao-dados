@@ -115,5 +115,47 @@ class TestWebp(Tipo, unittest.TestCase):
         self.assertEqual(r[0]['estado'], 'parcial')
 
 
+class TestIco(Tipo, unittest.TestCase):
+    tipo, ext = 'ICO', 'ico'
+    cabecalho_lixo = 6
+    corte = 700
+
+    def amostras(self):
+        return [M.ico(), M.ico(lados=(16,), png_no_ultimo=False), M.ico(lados=(16, 24, 32, 48))]
+
+    def test_cortado_na_ultima_imagem_sai_parcial_no_limite(self):
+        a = M.ico()
+        r = [x for x in varrer(a[:-10]) if x['tipo'] == 'ICO']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', len(a) - 10))
+
+    def test_estrutura_incoerente_nao_passa(self):
+        a = bytearray(M.ico())
+        for pos, valor in ((4, 0), (4, 65), (9, 7), (6 + 12, 99)):         # contagem, reservado, primeira imagem
+            b = bytearray(a)
+            b[pos] = valor
+            self.assertEqual([x for x in varrer(bytes(b) + lixo(3000)) if x['tipo'] == 'ICO'], [], pos)
+        b = bytearray(a)
+        b[6 + 16 + 12] = 0xFF                        # a segunda imagem aponta para fora do arquivo
+        self.assertEqual([x for x in varrer(bytes(b) + lixo(3000)) if x['tipo'] == 'ICO'], [])
+
+    def test_conteudo_que_nao_e_imagem_nao_passa(self):
+        a = bytearray(M.ico(lados=(16,), png_no_ultimo=False))
+        a[22:26] = bytes(4)                 # sem BITMAPINFOHEADER
+        self.assertEqual([x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'ICO'], [])
+
+
+class TestCur(Tipo, unittest.TestCase):
+    tipo, ext = 'CUR', 'cur'
+    cabecalho_lixo = 6
+    corte = 700
+
+    def amostras(self):
+        return [M.ico(cursor=True), M.ico(cursor=True, lados=(32,), png_no_ultimo=False)]
+
+    def test_icone_nao_vira_cursor_nem_o_contrario(self):
+        self.assertEqual([x['tipo'] for x in varrer(M.ico() + bytes(2000))], ['ICO'])
+        self.assertEqual([x['tipo'] for x in varrer(M.ico(cursor=True) + bytes(2000))], ['CUR'])
+
+
 if __name__ == '__main__':
     unittest.main()
