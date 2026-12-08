@@ -1,6 +1,7 @@
 {
   "versao": 1,
   "assinaturas": [
-    {"tipo": "SQLITE", "grupo": "banco", "extensao": "sqlite", "cabecalho": "53514C69746520666F726D6174203300", "tamanho_max": 4294967296, "validar": "sqlite"}
+    {"tipo": "SQLITE", "grupo": "banco", "extensao": "sqlite", "cabecalho": "53514C69746520666F726D6174203300", "tamanho_max": 4294967296, "validar": "sqlite"},
+    {"tipo": "PST", "grupo": "documento", "extensao": "pst", "cabecalho": "2142444E", "tamanho_max": 68719476736, "validar": "pst", "nota": "Outlook PST/OST/PAB (!BDN): o fim vem do ibFileEof do cabeçalho; tipo e extensão pelo wMagicClient"}
   ]
 }
