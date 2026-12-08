@@ -129,5 +129,35 @@ class AacAdts(Tipo, unittest.TestCase):
                              [('MP3', 1024, len(mp3), 'bom'), ('AAC', 1024 + len(mp3) + vao, len(aac), 'bom')], modo)
 
 
+class Amr(Tipo, unittest.TestCase):
+    NOME, TIPO, EXT, CAB = 'amr', 'AMR', 'amr', b'#!AMR\n'
+
+    def amostra(self):
+        return AA.amr(40)
+
+    def corte(self, arq, fins):
+        return fins[20] + 3, fins[20]
+
+    def test_amr_wb_tem_tipo_e_extensao_proprios(self):
+        arq, fins = AA.amr(40, wb=True)
+        img = bytes(1024) + arq + bytes(3000)
+        self.assertEqual([(a['tipo'], a['extensao'], a['grupo'], a['estado'], a['tamanho']) for a in varrer(img)[0]],
+                         [('AMR-WB', 'awb', 'audio', 'bom', len(arq))])
+        r = validador('amr', arq[:fins[20] + 3])
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fins[20]))
+
+    def test_wb_lixo_e_zeros_nao_sao_achado(self):
+        for semente in range(40):
+            self.assertIsNone(validador('amr', b'#!AMR-WB\n' + A.aleatorio(6000, semente)), semente)
+        self.assertIsNone(validador('amr', b'#!AMR-WB\n' + bytes(6000)))
+
+    def test_quadro_invalido_encerra_o_arquivo_e_poucos_quadros_nao_valem(self):
+        arq, fins = AA.amr(30)
+        r = validador('amr', arq + bytes([0x44 | 0x80]) + bytes(2000))        # bit de enchimento ligado: não é quadro
+        self.assertEqual((r['estado'], r['tamanho']), ('bom', len(arq)))
+        self.assertIsNone(validador('amr', AA.amr(4)[0] + bytes(2000)))
+        self.assertIsNotNone(validador('amr', AA.amr(5)[0] + bytes(2000)))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -14,5 +14,7 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | AAC | aac | audio | FFF9 | 0 |  | 268435456 | aac_adts | ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits |
 | AAC | aac | audio | FFF0 | 0 |  | 268435456 | aac_adts | ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits |
 | AAC | aac | audio | FFF8 | 0 |  | 268435456 | aac_adts | ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits |
+| AMR | amr | audio | 2321414D520A | 0 |  | 134217728 | amr | quadros pela tabela de tamanho do modo (FT) |
+| AMR-WB | awb | audio | 2321414D522D57420A | 0 |  | 134217728 | amr | quadros pela tabela de tamanho do modo (FT) |
 | OGG | ogg | audio | 4F676753 | 0 |  | 536870912 | ogg |  |
 | FLAC | flac | audio | 664C6143 | 0 |  | 1073741824 | flac |  |
