@@ -9,3 +9,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | MKV | mkv | video | 1A45DFA3 | 0 |  | 17179869184 | mkv |  |
 | TS | ts | video | 474000 | 0 |  | 4294967296 | ts |  |
 | MTS | mts | video | 474000 | 4 |  | 4294967296 | ts |  |
+| WMV | wmv | video | 3026B2758E66CF11A6D900AA0062CE6C | 0 |  | 8589934592 | asf | ASF: o fim vem do File Size do File Properties; WMV ou WMA (audio) pelo stream |

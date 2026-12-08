@@ -1,0 +1,112 @@
+# -*- coding: utf-8 -*-
+"""Tipos de vídeo acrescentados ao carving: ASF (WMV/WMA), FLV e MPEG-PS (MPG/VOB).
+
+Para cada tipo: inteiro sai bom com o tamanho exato; cortado sai parcial; cabeçalho com lixo ou com zeros não vira
+achado; varrer uma imagem com o arquivo no meio de lixo acha no offset e com o SHA-256 certos, nos dois modos."""
+import hashlib
+import unittest
+
+import amostras_video as M
+import auxiliar  # noqa: F401  (põe a raiz no caminho)
+
+from recuperacao import carving
+
+
+class Memoria:
+    def __init__(self, dados, setor=512):
+        self.dados, self.tamanho, self.setor = dados, len(dados), setor
+
+    def ler(self, off, n):
+        if off < 0 or n < 0:
+            raise ValueError
+        return self.dados[off:off + n]
+
+
+def varrer(dados, modo='rapida', bloco=4096):
+    v = carving.Varredor(Memoria(dados), carving.carregar(), modo, bloco)
+    achados = []
+    for _, novos, _r in v.blocos(0):
+        achados += novos
+    return achados
+
+
+def lixo(n, semente=99):
+    return M.aleatorio(n, semente)
+
+
+class Tipo:
+    """Os cinco testes de todo tipo. A subclasse diz o tipo, a extensão, o grupo e como montar a amostra."""
+    tipo = ext = None
+    grupo = 'video'
+    parcial_exato = False
+    cabecalho_lixo = 16
+
+    def amostras(self):
+        raise NotImplementedError
+
+    def corte(self, a):
+        return len(a) // 2 + 7
+
+    def test_inteiro_sai_bom_com_o_tamanho_exato(self):
+        for a, tipo, ext, grupo in self.amostras():
+            for modo in ('rapida', 'profunda'):
+                r = varrer(a, modo)
+                self.assertEqual(len(r), 1, (tipo, modo, r))
+                self.assertEqual((r[0]['tipo'], r[0]['extensao'], r[0]['grupo']), (tipo, ext, grupo))
+                self.assertEqual((r[0]['estado'], r[0]['tamanho'], r[0]['offset']), ('bom', len(a), 0))
+
+    def test_cortado_sai_parcial(self):
+        for a, tipo, ext, grupo in self.amostras():
+            c = self.corte(a)
+            for modo in ('rapida', 'profunda'):
+                r = varrer(a[:c], modo)
+                self.assertEqual(len(r), 1, (tipo, r))
+                self.assertEqual((r[0]['tipo'], r[0]['estado']), (tipo, 'parcial'))
+                self.assertLessEqual(r[0]['tamanho'], c)
+                if self.parcial_exato:
+                    self.assertEqual(r[0]['tamanho'], c)
+
+    def test_cabecalho_com_lixo_ou_zeros_nao_vira_achado(self):
+        for a, tipo, _e, _g in self.amostras():
+            n = self.cabecalho_lixo
+            for resto in (lixo(4000), bytes(4000)):
+                for modo in ('rapida', 'profunda'):
+                    r = [x for x in varrer(a[:n] + resto, modo) if x['tipo'] == tipo]
+                    self.assertEqual(r, [], (tipo, modo))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        for a, tipo, _e, _g in self.amostras():
+            for modo in ('rapida', 'profunda'):
+                antes = 512 * 5
+                img = lixo(antes, 3) + a + lixo(3000, 4)
+                r = [x for x in varrer(img, modo) if x['tipo'] == tipo]
+                self.assertEqual(len(r), 1, (tipo, modo, r))
+                self.assertEqual(r[0]['offset'], antes)
+                self.assertEqual(r[0]['estado'], 'bom')
+                seu = img[r[0]['offset']:r[0]['offset'] + r[0]['tamanho']]
+                self.assertEqual(hashlib.sha256(seu).hexdigest(), hashlib.sha256(a).hexdigest())
+
+
+class TestAsf(Tipo, unittest.TestCase):
+    parcial_exato = True
+
+    def amostras(self):
+        return [(M.asf(True), 'WMV', 'wmv', 'video'), (M.asf(False), 'WMA', 'wma', 'audio'),
+                (M.asf(True, indice=False), 'WMV', 'wmv', 'video')]
+
+    def test_data_object_menor_que_o_real_deixa_parcial_onde_o_encadeamento_quebra(self):
+        a = bytearray(M.asf())
+        i = a.index(M.G_DADOS) + 16
+        a[i:i + 8] = (5000).to_bytes(8, 'little')          # o Data Object diz ter 5000 bytes; o resto não são objetos
+        r = [x for x in varrer(bytes(a) + bytes(3000)) if x['tipo'] == 'WMV']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', a.index(M.G_DADOS) + 5000))
+
+    def test_cabecalho_sem_data_object_nao_passa(self):
+        a = bytearray(M.asf())
+        i = a.index(M.G_DADOS)
+        a[i:i + 16] = lixo(16, 8)
+        self.assertEqual([x for x in varrer(bytes(a)) if x['tipo'] in ('WMV', 'WMA')], [])
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Validadores de vídeo: caixas ISO (MP4, MOV, HEIC, CR3, 3GP), MKV/WebM e MPEG-TS (TS, MTS)."""
-from ._base import (res, u32, u64, _data)
+from ._base import (res, u16, u32, u64, _data)
 from ._registro import validador
 
 
@@ -226,3 +226,75 @@ def ts(j, off, limite, a):
                    grupo='video')
     return res(tam, 'bom', 100, tipo='MTS' if passo == 192 else 'TS', extensao='mts' if passo == 192 else 'ts',
                grupo='video')
+
+
+# --- ASF (WMV, WMA) -----------------------------------------------------------------------------------------------------
+_ASF_CABECALHO = bytes.fromhex('3026B2758E66CF11A6D900AA0062CE6C')
+_ASF_DADOS = bytes.fromhex('3626B2758E66CF11A6D900AA0062CE6C')
+_ASF_ARQUIVO = bytes.fromhex('A1DCAB8C47A9CF118EE400C00C205365')       # File Properties Object
+_ASF_STREAM = bytes.fromhex('9107DCB7B7A9CF118EE600C00C205365')        # Stream Properties Object
+_ASF_AUDIO = bytes.fromhex('409E69F84D5BCF11A8FD00805F5C442B')
+_ASF_VIDEO = bytes.fromhex('C0EF19BC4D5BCF11A8FD00805F5C442B')
+_ASF_CABECALHO_MAX = 16 << 20
+
+
+@validador('asf')
+def asf(j, off, limite, a):
+    """ASF: Header Object (GUID + tamanho + objetos), logo depois o Data Object. O fim é o File Size do File Properties,
+    conferido contra o Data Object e os objetos de índice que vêm depois. WMV se há stream de vídeo, senão WMA."""
+    h = j.ler(off, 30)
+    if len(h) < 30 or h[:16] != _ASF_CABECALHO or h[28:30] != b'\x01\x02':
+        return None
+    hs, n_obj = u64(h, 16), u32(h, 24)
+    if not 30 + 24 <= hs <= _ASF_CABECALHO_MAX or not 1 <= n_obj <= 4096:
+        return None
+    visivel = min(hs, limite)
+    pos, tam_arq, video, audio, cortado = 30, None, False, False, False
+    for _ in range(n_obj):
+        if pos + 24 > visivel:
+            cortado = True
+            break
+        o = j.ler(off + pos, 24)
+        if len(o) < 24:
+            cortado = True
+            break
+        t = u64(o, 16)
+        if t < 24 or pos + t > hs:
+            return None
+        if o[:16] == _ASF_ARQUIVO:
+            c = j.ler(off + pos, 104)
+            if t < 104 or len(c) < 104:
+                return None
+            tam_arq = u64(c, 40)
+        elif o[:16] == _ASF_STREAM:
+            c = j.ler(off + pos + 24, 16)
+            video, audio = video or c == _ASF_VIDEO, audio or c == _ASF_AUDIO
+        pos += t
+    if not cortado and pos != hs:
+        return None
+    if tam_arq is None or not (video or audio):
+        return None
+    if not hs + 50 <= tam_arq <= a['tamanho_max']:
+        return None
+    extra = ({'tipo': 'WMV', 'extensao': 'wmv', 'grupo': 'video'} if video
+             else {'tipo': 'WMA', 'extensao': 'wma', 'grupo': 'audio'})
+    if cortado or hs + 50 > limite:
+        return res(min(limite, tam_arq), 'parcial', 30, **extra)
+    d = j.ler(off + hs, 50)
+    if len(d) < 50 or d[:16] != _ASF_DADOS:
+        return None
+    ds = u64(d, 16)
+    if ds < 50 or hs + ds > tam_arq:
+        return None
+    pos = hs + ds                                 # depois dos pacotes: só objetos de índice, até o File Size
+    while pos < tam_arq:
+        if pos + 24 > limite:
+            return res(min(limite, tam_arq), 'parcial', 50, **extra)
+        o = j.ler(off + pos, 24)
+        t = u64(o, 16) if len(o) == 24 else 0
+        if t < 24 or pos + t > tam_arq:
+            return res(pos, 'parcial', 50, **extra)
+        pos += t
+    if tam_arq > limite:
+        return res(limite, 'parcial', 50, **extra)
+    return res(tam_arq, 'bom', 100, **extra)

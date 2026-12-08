@@ -5,6 +5,7 @@
     {"tipo": "AVI", "grupo": "video", "extensao": "avi", "cabecalho": "52494646", "forma": "AVI ", "tamanho_max": 4294967296, "validar": "riff"},
     {"tipo": "MKV", "grupo": "video", "extensao": "mkv", "cabecalho": "1A45DFA3", "tamanho_max": 17179869184, "validar": "mkv"},
     {"tipo": "TS", "grupo": "video", "extensao": "ts", "cabecalho": "474000", "tamanho_max": 4294967296, "validar": "ts"},
-    {"tipo": "MTS", "grupo": "video", "extensao": "mts", "cabecalho": "474000", "cabecalho_offset": 4, "tamanho_max": 4294967296, "validar": "ts"}
+    {"tipo": "MTS", "grupo": "video", "extensao": "mts", "cabecalho": "474000", "cabecalho_offset": 4, "tamanho_max": 4294967296, "validar": "ts"},
+    {"tipo": "WMV", "grupo": "video", "extensao": "wmv", "cabecalho": "3026B2758E66CF11A6D900AA0062CE6C", "tamanho_max": 8589934592, "validar": "asf", "nota": "ASF: o fim vem do File Size do File Properties; WMV ou WMA (audio) pelo stream"}
   ]
 }
