@@ -33,6 +33,20 @@ class TestComandoDoServico(unittest.TestCase):
         self.assertEqual(args, [exe, '--servico'])
         self.assertEqual(pasta, os.path.dirname(os.path.abspath(exe)))
 
+    def test_no_exe_o_servico_tem_pasta_temporaria_propria(self):
+        """Sem isso o serviço usava a pasta do iniciador, que é apagada quando ele fecha (Painel em construção)."""
+        with mock.patch.object(sys, 'frozen', True, create=True):
+            env = iniciar.ambiente_servico()
+        self.assertEqual(env.get('PYINSTALLER_RESET_ENVIRONMENT'), '1')
+        self.assertIsNone(iniciar.ambiente_servico())   # em Python, o ambiente não muda
+
+    def test_subir_servico_no_exe_passa_o_ambiente(self):
+        with mock.patch.object(sys, 'frozen', True, create=True), \
+                mock.patch.object(iniciar.subprocess, 'Popen') as popen, \
+                mock.patch.object(iniciar.config, 'pasta_logs', return_value=os.environ.get('TEMP', '.')):
+            iniciar.subir_servico()
+        self.assertEqual(popen.call_args.kwargs['env'].get('PYINSTALLER_RESET_ENVIRONMENT'), '1')
+
 
 class TestEntradaDoExe(unittest.TestCase):
     def setUp(self):
