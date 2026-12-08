@@ -115,11 +115,21 @@ def comando_servico():
     return [sys.executable, '-m', 'recuperacao.servico'], PASTA
 
 
+def ambiente_servico():
+    """No .exe de arquivo único, um filho que chama o próprio .exe reaproveita a pasta temporária do pai,
+    e essa pasta é apagada quando o iniciador fecha: o serviço ficava sem o painel ("Painel em construção").
+    PYINSTALLER_RESET_ENVIRONMENT=1 faz o serviço extrair a sua própria pasta."""
+    if getattr(sys, 'frozen', False):
+        return dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT='1')
+    return None
+
+
 def subir_servico():
     config.garantir_pastas()
     args, pasta = comando_servico()
     registro = open(os.path.join(config.pasta_logs(), 'servico.log'), 'ab')
-    kw = dict(cwd=pasta, close_fds=True, stdin=subprocess.DEVNULL, stdout=registro, stderr=registro)
+    kw = dict(cwd=pasta, close_fds=True, stdin=subprocess.DEVNULL, stdout=registro, stderr=registro,
+              env=ambiente_servico())
     try:
         if os.name == 'nt':
             base = DETACHED | NO_WINDOW | NEW_GROUP
