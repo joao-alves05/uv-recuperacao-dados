@@ -1,0 +1,119 @@
+# -*- coding: utf-8 -*-
+"""Tipos de imagem acrescentados ao carving: WebP, ICO/CUR, DICOM, PSD/PSB, ICNS e SVG.
+
+Para cada tipo: inteiro sai bom com o tamanho exato; cortado sai parcial; cabeçalho com lixo ou com zeros não vira
+achado; varrer uma imagem com o arquivo no meio de lixo acha no offset e com o SHA-256 certos, nos dois modos."""
+import hashlib
+import unittest
+
+import amostras_imagem as M
+import auxiliar  # noqa: F401  (põe a raiz no caminho)
+
+from recuperacao import carving
+
+
+class Memoria:
+    def __init__(self, dados, setor=512):
+        self.dados, self.tamanho, self.setor = dados, len(dados), setor
+
+    def ler(self, off, n):
+        if off < 0 or n < 0:
+            raise ValueError
+        return self.dados[off:off + n]
+
+
+def varrer(dados, modo='rapida', bloco=4096):
+    v = carving.Varredor(Memoria(dados), carving.carregar(), modo, bloco)
+    achados = []
+    for _, novos, _r in v.blocos(0):
+        achados += novos
+    return achados
+
+
+def lixo(n, semente=99):
+    return M.aleatorio(n, semente)
+
+
+class Tipo:
+    """Os cinco testes de todo tipo. A subclasse diz o tipo, a extensão, o grupo e como montar a amostra."""
+    tipo = ext = None
+    grupo = 'foto'
+    corte = None            # onde cortar a amostra (padrão: metade)
+    parcial_exato = False   # o tamanho do parcial é exatamente o do corte?
+    cabecalho_lixo = 16     # quantos bytes do início da amostra ficam antes do lixo/zeros
+
+    def amostras(self):
+        raise NotImplementedError
+
+    def _um(self, dados, modo='profunda'):
+        return varrer(dados, modo)
+
+    def test_inteiro_sai_bom_com_o_tamanho_exato(self):
+        for a in self.amostras():
+            for modo in ('rapida', 'profunda'):
+                r = self._um(a, modo)
+                self.assertEqual(len(r), 1, (self.tipo, modo, r))
+                self.assertEqual((r[0]['tipo'], r[0]['extensao'], r[0]['grupo']), (self.tipo, self.ext, self.grupo))
+                self.assertEqual((r[0]['estado'], r[0]['tamanho'], r[0]['offset']), ('bom', len(a), 0))
+
+    def test_cortado_sai_parcial(self):
+        for a in self.amostras():
+            corte = self.corte or len(a) // 2
+            r = self._um(a[:corte])
+            self.assertEqual(len(r), 1, (self.tipo, r))
+            self.assertEqual((r[0]['tipo'], r[0]['estado']), (self.tipo, 'parcial'))
+            self.assertLessEqual(r[0]['tamanho'], corte)
+            if self.parcial_exato:
+                self.assertEqual(r[0]['tamanho'], corte)
+
+    def test_cabecalho_com_lixo_ou_zeros_nao_vira_achado(self):
+        for a in self.amostras():
+            n = self.cabecalho_lixo
+            for resto in (lixo(4000), bytes(4000)):
+                for modo in ('rapida', 'profunda'):
+                    r = [x for x in varrer(a[:n] + resto, modo) if x['tipo'] == self.tipo]
+                    self.assertEqual(r, [], (self.tipo, modo))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        for a in self.amostras():
+            for modo in ('rapida', 'profunda'):
+                antes = 512 * 5
+                img = lixo(antes, 3) + a + lixo(3000, 4)
+                r = [x for x in varrer(img, modo) if x['tipo'] == self.tipo]
+                self.assertEqual(len(r), 1, (self.tipo, modo, r))
+                self.assertEqual(r[0]['offset'], antes)
+                self.assertEqual(r[0]['estado'], 'bom')
+                seu = img[r[0]['offset']:r[0]['offset'] + r[0]['tamanho']]
+                self.assertEqual(hashlib.sha256(seu).hexdigest(), hashlib.sha256(a).hexdigest())
+
+
+class TestWebp(Tipo, unittest.TestCase):
+    tipo, ext = 'WEBP', 'webp'
+    parcial_exato = True
+    cabecalho_lixo = 20
+
+    def amostras(self):
+        return [M.webp_lossy(), M.webp_lossless(), M.webp_estendido()]
+
+    def test_nao_rouba_nem_perde_para_avi_e_wav(self):
+        import amostras as A
+        for a, tipo in ((A.avi(), 'AVI'), (A.wav(), 'WAV')):
+            r = varrer(lixo(1024, 5) + a + lixo(2000, 6), 'profunda')
+            self.assertEqual([x['tipo'] for x in r], [tipo])
+        img = lixo(1024, 5) + M.webp_lossy() + lixo(1024, 6) + A.avi() + lixo(1024, 7) + A.wav() + lixo(1024, 8)
+        self.assertEqual([x['tipo'] for x in varrer(img, 'profunda')], ['WEBP', 'AVI', 'WAV'])
+
+    def test_quadro_invalido_nao_passa(self):
+        a = bytearray(M.webp_lossy())
+        a[23:26] = b'\x00\x00\x00'            # sem o código de início 9D 01 2A
+        self.assertEqual([x for x in varrer(bytes(a)) if x['tipo'] == 'WEBP'], [])
+
+    def test_pedaco_que_estoura_o_riff_sai_parcial(self):
+        a = bytearray(M.webp_estendido())
+        a[-59:-55] = (10 ** 6).to_bytes(4, 'little')      # tamanho do EXIF final maior que o RIFF
+        r = [x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'WEBP']
+        self.assertEqual(r[0]['estado'], 'parcial')
+
+
+if __name__ == '__main__':
+    unittest.main()

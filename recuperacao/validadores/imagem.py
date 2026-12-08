@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de imagem: JPG, PNG, GIF e BMP."""
+"""Validadores de imagem: JPG, PNG, GIF, BMP e WebP."""
 import bisect
 import re
 import struct
@@ -282,4 +282,73 @@ def bmp(j, off, limite, a):
             return None
     if tam > limite:
         return res(limite, 'parcial', 50, largura=largura, altura=altura)
+    return res(tam, 'bom', 100, largura=largura, altura=altura)
+
+
+# --- WebP (RIFF com forma WEBP) ---------------------------------------------------------------------------------------
+_WEBP_PRIMEIROS = (b'VP8 ', b'VP8L', b'VP8X')
+_WEBP_IMAGENS = (b'VP8 ', b'VP8L', b'ANMF')
+
+
+def _webp_dimensoes(tp, c):
+    """(largura, altura) do primeiro pedaço, ou None se o cabeçalho dele não faz sentido. `c` = início dos dados."""
+    if tp == b'VP8 ':
+        if len(c) < 10 or c[0] & 1 or c[3:6] != bytes.fromhex('9d012a'):
+            return None
+        return u16(c, 6) & 0x3FFF, u16(c, 8) & 0x3FFF
+    if tp == b'VP8L':
+        if len(c) < 5 or c[0] != 0x2F:
+            return None
+        bits = u32(c, 1)
+        if bits >> 29:                                    # versão tem de ser 0
+            return None
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    if len(c) < 10:                                       # VP8X
+        return None
+    return (c[4] | c[5] << 8 | c[6] << 16) + 1, (c[7] | c[8] << 8 | c[9] << 16) + 1
+
+
+@validador('webp')
+def webp(j, off, limite, a):
+    h = j.ler(off, 30)
+    if len(h) < 20 or h[:4] != b'RIFF' or h[8:12] != b'WEBP' or h[12:16] not in _WEBP_PRIMEIROS:
+        return None
+    tam = u32(h, 4) + 8
+    n1 = u32(h, 16)
+    if tam < 20 + n1 or tam > a['tamanho_max'] or (h[12:16] == b'VP8X' and n1 != 10):
+        return None
+    dim = _webp_dimensoes(h[12:16], h[20:30])
+    if dim is None or not 0 < dim[0] <= 16384 or not 0 < dim[1] <= 16384:
+        return None
+    largura, altura = dim
+    if h[12:16] == b'VP8X':           # cabeçalho todo zero não basta: precisa de bits reservados zerados e um pedaço depois
+        prox = j.ler(off + 30, 4)
+        if h[20] & 0xC1 or h[21:24] != bytes(3) or not re.fullmatch(rb'[A-Za-z0-9 ]{4}', prox):
+            return None
+    fim_riff = off + tam
+    fim = off + limite
+    pos, vistos, inteiro = off + 12, set(), True
+    for _ in range(100000):
+        if pos >= fim_riff - 1:
+            break
+        c = j.ler(pos, 8) if pos + 8 <= fim else b''
+        if len(c) < 8:
+            if fim_riff <= fim:                           # devia estar lá e não está (setor ilegível)
+                inteiro = False
+            break                                         # senão, a mídia acaba aqui
+        if not re.fullmatch(rb'[ -~]{4}', c[:4]):
+            inteiro = False
+            break
+        fim_chunk = pos + 8 + u32(c, 4)
+        if fim_chunk > fim_riff:
+            inteiro = False
+            break
+        vistos.add(c[:4])
+        pos = fim_chunk + (u32(c, 4) & 1)
+    if fim_riff > fim and inteiro:
+        return res(limite, 'parcial', 50, largura=largura, altura=altura)         # cortado: o resto não está na mídia
+    if not inteiro:
+        return res(max(20, min(pos, fim_riff) - off), 'parcial', 40, largura=largura, altura=altura)
+    if not any(v in vistos for v in _WEBP_IMAGENS):
+        return res(tam, 'parcial', 40, largura=largura, altura=altura)
     return res(tam, 'bom', 100, largura=largura, altura=altura)
