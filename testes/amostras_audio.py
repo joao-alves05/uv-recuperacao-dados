@@ -33,3 +33,18 @@ def aac_adts(quadros=15, semente=1, id_mpeg2=False, crc=False, canais=2):
         out += h + aleatorio(n - 7, semente + i)
         fins.append(len(out))
     return out, fins
+
+
+_NB = {0: 13, 1: 14, 2: 16, 3: 18, 4: 20, 5: 21, 6: 27, 7: 32, 8: 6, 15: 1}
+_WB = {0: 18, 1: 24, 2: 33, 3: 37, 4: 41, 5: 47, 6: 51, 7: 59, 8: 61, 9: 6, 15: 1}      # tabelas escritas de novo, do padrão 3GPP
+
+
+def amr(quadros=40, wb=False, semente=1):
+    """Cabeçalho de arquivo e quadros de armazenamento (voz em vários modos, um SID e um "sem dados" de vez em quando)."""
+    tabela, ciclo = (_WB, (2, 2, 4, 2, 9, 2, 15, 6)) if wb else (_NB, (7, 7, 6, 7, 8, 7, 15, 5))
+    out, fins = (b'#!AMR-WB\n' if wb else b'#!AMR\n'), []
+    for i in range(quadros):
+        ft = ciclo[i % len(ciclo)]
+        out += bytes([ft << 3 | 4]) + aleatorio(tabela[ft] - 1, semente + i)
+        fins.append(len(out))
+    return out, fins

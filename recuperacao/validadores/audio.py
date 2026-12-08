@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de áudio: MP3 (com e sem ID3), AAC ADTS, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
+"""Validadores de áudio: MP3 (com e sem ID3), AAC ADTS, AMR, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
 import re
 import struct
 import zlib
@@ -123,6 +123,43 @@ def aac_adts(j, off, limite, a):
     if quadros < 10:
         return None
     return res(pos - off, 'parcial' if cortado else 'bom', 50 if cortado else 75)
+
+
+# --- AMR e AMR-WB ----------------------------------------------------------------------------------------------------
+# Tamanho do quadro (com o byte de cabeçalho) pelo tipo FT: voz nos modos, SID, "sem dados" (e "voz perdida" no WB).
+_AMR_NB = {0: 13, 1: 14, 2: 16, 3: 18, 4: 20, 5: 21, 6: 27, 7: 32, 8: 6, 15: 1}
+_AMR_WB = {0: 18, 1: 24, 2: 33, 3: 37, 4: 41, 5: 47, 6: 51, 7: 59, 8: 61, 9: 6, 14: 1, 15: 1}
+
+
+@validador('amr')
+def amr(j, off, limite, a):
+    """A linha `#!AMR` (ou `#!AMR-WB`) e os quadros de armazenamento: um byte (0, FT de 4 bits, Q, 0, 0) e os dados, com o
+    tamanho vindo da tabela do FT. Todo quadro precisa ter os bits de enchimento em 0 e o bit de qualidade em 1, o que
+    barra zeros e lixo. Vale com 5 ou mais quadros (3 ou mais com voz). O fim é o último quadro inteiro; quadro que
+    passa do limite deixa o achado `parcial`."""
+    fim = off + limite
+    cab = j.ler(off, 9)
+    if cab[:6] == b'#!AMR\n':
+        tabela, pos = _AMR_NB, off + 6
+    elif cab[:9] == b'#!AMR-WB\n':
+        tabela, pos = _AMR_WB, off + 9
+    else:
+        return None
+    quadros, com_voz, cortado = 0, 0, False
+    while pos < fim:
+        b = j.ler(pos, 1)
+        n = tabela.get(b[0] >> 3 & 15) if b and b[0] & 0x83 == 0 and b[0] & 0x04 else None
+        if n is None:
+            break
+        if pos + n > fim:
+            cortado = True
+            break
+        pos += n
+        quadros += 1
+        com_voz += n > 1
+    if quadros < 5 or com_voz < 3:
+        return None
+    return res(pos - off, 'parcial' if cortado else 'bom', 50 if cortado else 80)
 
 
 # --- OGG (Vorbis, Opus, FLAC e Theora em Ogg) ---------------------------------------------------------------------------
