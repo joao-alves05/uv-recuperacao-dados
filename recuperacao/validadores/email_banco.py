@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Validadores de e-mail e banco de dados: SQLite, PST/OST/PAB."""
+"""Validadores de e-mail e banco de dados: SQLite, PST/OST/PAB, DBF."""
+import datetime
+import re
 import zlib
 
-from ._base import (res, u16, u32, u64)
+from ._base import (_data, res, u16, u32, u64)
 from ._registro import validador
 
 
@@ -83,3 +85,59 @@ def pst(j, off, limite, a):
     if eof > limite:
         return res(limite // 512 * 512, 'parcial', 50, tipo=tipo, extensao=ext)
     return res(eof, 'bom', 100 if crc else 80, tipo=tipo, extensao=ext)
+
+
+# --- DBF (dBase, FoxPro, Clipper) ------------------------------------------------------------------------------------------
+# O cabeçalho tem 1 byte de versão: por isso a conferência é pesada e rejeita cedo (32 bytes de cabeçalho, depois os campos).
+_DBF_CAMPOS = b'CNFDLMGBIYT@+OP0VWQ'                         # tipos de campo (dBase, FoxPro, Visual FoxPro)
+_DBF_NOME = re.compile(rb'[A-Za-z_][A-Za-z0-9_]{0,10}')
+_DBF_COSTAS = 263                                           # o Visual FoxPro guarda 263 bytes (ligação ao .dbc) depois do 0D
+
+
+@validador('dbf')
+def dbf(j, off, limite, a):
+    h = j.ler(off, 32)
+    if len(h) < 32 or h[12:14] != b'\x00\x00' or h[30:32] != b'\x00\x00':
+        return None
+    ano = h[1] + (1900 if h[1] >= 80 else 2000)
+    try:
+        datetime.date(ano, h[2], h[3])
+    except ValueError:
+        return None
+    n, cab, reg = u32(h, 4), u16(h, 8), u16(h, 10)
+    if reg < 2 or not 65 <= cab <= 32 + 32 * 255 + 1 + _DBF_COSTAS or (cab - 33) % 32 not in (0, _DBF_COSTAS % 32):
+        return None
+    total = cab + n * reg + 1
+    if total > a['tamanho_max']:
+        return None
+    c = j.ler(off, cab)
+    if len(c) < cab:
+        return None
+    pos, soma = 32, 1                                       # 1 byte de marca de apagado por registro
+    while pos < cab and c[pos] != 0x0D:
+        d = c[pos:pos + 32]
+        nome = d[:11].split(b'\x00')[0]
+        if len(d) < 32 or pos + 32 >= cab or not _DBF_NOME.fullmatch(nome) or d[11] not in _DBF_CAMPOS or d[16] == 0:
+            return None
+        soma += d[16]
+        pos += 32
+    if pos + 1 != cab and pos + 1 + _DBF_COSTAS != cab or soma != reg:
+        return None
+    ini = off + cab
+    inteiro = total - 1 <= limite
+    q = n if inteiro else (limite - cab) // reg             # registros inteiros que a mídia traz
+    if q <= 0 and n > 0:
+        return None
+    passo = max(1, q // 64)
+    bons = 0
+    for i in sorted(set(range(0, q, passo)) | {q - 1}) if q else ():
+        f = j.ler(ini + i * reg, 1)
+        if not f or f[0] not in (0x20, 0x2A):               # marca de apagado: espaço ou asterisco
+            return res(cab + bons * reg, 'parcial', 40, data=_data(ano, h[2], h[3])) if bons else None
+        bons = i + 1
+    extra = dict(data=_data(ano, h[2], h[3]))
+    if not inteiro:
+        return res(cab + q * reg, 'parcial', 50, **extra)
+    if j.ler(off + total - 1, 1) != b'':
+        return res(cab + n * reg, 'parcial', 40, **extra) if n else None   # sem a marca de fim: tabela não fechada
+    return res(total, 'bom', 100, **extra)

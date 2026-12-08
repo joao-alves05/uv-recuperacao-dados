@@ -2,6 +2,20 @@
   "versao": 1,
   "assinaturas": [
     {"tipo": "SQLITE", "grupo": "banco", "extensao": "sqlite", "cabecalho": "53514C69746520666F726D6174203300", "tamanho_max": 4294967296, "validar": "sqlite"},
-    {"tipo": "PST", "grupo": "documento", "extensao": "pst", "cabecalho": "2142444E", "tamanho_max": 68719476736, "validar": "pst", "nota": "Outlook PST/OST/PAB (!BDN): o fim vem do ibFileEof do cabeçalho; tipo e extensão pelo wMagicClient"}
+    {"tipo": "PST", "grupo": "documento", "extensao": "pst", "cabecalho": "2142444E", "tamanho_max": 68719476736, "validar": "pst", "nota": "Outlook PST/OST/PAB (!BDN): o fim vem do ibFileEof do cabeçalho; tipo e extensão pelo wMagicClient"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "02", "tamanho_max": 2147483648, "validar": "dbf", "nota": "dBase/FoxPro/Clipper (1 byte de versão): só vale com data, campos, tam_cab, tam_reg e marcas de apagado coerentes; fim = cab + n*reg + 1 (1A)"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "03", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "04", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "05", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "30", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "31", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "32", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "43", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "63", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "83", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "8B", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "CB", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "F5", "tamanho_max": 2147483648, "validar": "dbf"},
+    {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "FB", "tamanho_max": 2147483648, "validar": "dbf"}
   ]
 }
