@@ -143,7 +143,20 @@ def subir_servico():
         registro.close()
 
 
-def esperar_servico(porta, prazo=PRAZO_SUBIDA_S):
+PRAZO_SUBIDA_EXE_S = 90.0
+
+
+def prazo_subida():
+    """No .exe o serviço extrai a própria pasta antes de subir (e o antivírus examina tudo na primeira vez):
+    10 s não bastam num PC lento. Em Python continua 10 s."""
+    return PRAZO_SUBIDA_EXE_S if getattr(sys, 'frozen', False) else PRAZO_SUBIDA_S
+
+
+def esperar_servico(porta, prazo=None):
+    if prazo is None:
+        prazo = prazo_subida()
+        if getattr(sys, 'frozen', False):
+            print('Abrindo o programa... na primeira vez pode levar até um minuto.', flush=True)
     fim = time.monotonic() + prazo
     while time.monotonic() < fim:
         if servico_no_ar(porta, 0.5):
