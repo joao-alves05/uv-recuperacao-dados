@@ -336,3 +336,87 @@ def flv(j, off, limite, a):
     if incompleta:
         return res(pos, 'parcial', 50, **extra)
     return res(pos, 'bom', 100, **extra)
+
+
+# --- MPEG-PS (MPG, VOB, MOD) -----------------------------------------------------------------------------------------
+_MPG_MIN_PACOTES = 3
+_MPG_SEM_CABECALHO = frozenset((0xBC, 0xBE, 0xBF, 0xF0, 0xF1, 0xF2, 0xF8, 0xFF))
+
+
+def _mpg_pack(b):
+    """Tamanho do pack header em b (começa em 00 00 01 BA) e 1 (MPEG-1) ou 2 (MPEG-2); None se os marcadores falham."""
+    if len(b) < 14:
+        return None
+    if b[4] & 0xC4 == 0x44:                         # MPEG-2: '01', marcadores nos bytes 4, 6, 8, 9 e 12
+        if not (b[6] & 4 and b[8] & 4 and b[9] & 1 and b[12] & 3 == 3):
+            return None
+        return 14 + (b[13] & 7), 2
+    if b[4] & 0xF1 == 0x21:                         # MPEG-1: '0010', marcadores nos bytes 4, 6, 8, 9 e 11
+        if not (b[6] & 1 and b[8] & 1 and b[9] & 0x80 and b[11] & 1):
+            return None
+        return 12, 1
+    return None
+
+
+@validador('mpg')
+def mpg(j, off, limite, a):
+    """MPEG-PS: pack header (000001BA) de marcadores válidos e 3 ou mais pacotes seguidos (system header, PES, packs).
+    Termina em 000001B9; um código inválido depois de pacotes inteiros encerra o arquivo; PES maior que o que sobra
+    deixa parcial. VOB = system header seguido de private stream 2 (menus de DVD); MPEG-1 e MPEG-2 pelo bit do pack."""
+    ini = _mpg_pack(j.ler(off, 4 + 10 + 7)) if j.ler(off, 4) == bytes.fromhex('000001ba') else None
+    if not ini:
+        return None
+    versao, pos, itens, ids, fim_certo, incompleta = ini[1], ini[0], 0, [], False, False
+    if pos > limite:
+        return None
+    for _ in range(a['tamanho_max'] // 6 + 1):
+        if pos >= limite:
+            break
+        c = j.ler(off + pos, 4)
+        if len(c) < 4 or c[:3] != bytes.fromhex('000001'):
+            incompleta = bool(c) and pos + len(c) >= limite and c == bytes.fromhex('000001')[:len(c)]
+            break
+        cod = c[3]
+        if cod == 0xB9:
+            pos, fim_certo = pos + 4, True
+            break
+        if cod == 0xBA:
+            if pos + (12 if versao == 1 else 14) > limite:
+                incompleta = True               # a mídia acaba no meio do pack header
+                break
+            p = _mpg_pack(j.ler(off + pos, 4 + 10 + 7))
+            if not p or p[1] != versao:
+                break
+            if pos + p[0] > limite:
+                incompleta = True
+                break
+            pos, itens = pos + p[0], itens + 1
+            continue
+        if cod < 0xBB:
+            break
+        pl = j.ler(off + pos + 4, 3)
+        if len(pl) < 2:
+            incompleta = True
+            break
+        tam = u16(pl, 0, False)
+        if not tam:
+            break
+        if pos + 6 + tam > limite:
+            incompleta = True
+            break
+        if versao == 2 and cod not in _MPG_SEM_CABECALHO and cod != 0xBB and len(pl) > 2 and pl[2] & 0xC0 != 0x80:
+            break
+        ids.append(cod)
+        pos, itens = pos + 6 + tam, itens + 1
+    ultimo = pos
+    if itens < _MPG_MIN_PACOTES:
+        return None
+    vob = ids[:3] == [0xBB, 0xBF, 0xBF]
+    extra = {'tipo': 'VOB' if vob else 'MPG', 'extensao': 'vob' if vob else 'mpg', 'grupo': 'video'}
+    if incompleta:
+        return res(ultimo, 'parcial', 50, **extra)
+    if fim_certo:
+        return res(pos, 'bom', 100, **extra)
+    if pos >= limite or pos % 2048 == 0:                  # a mídia acabou, ou parou num limite de setor de DVD
+        return res(pos, 'bom', 80, **extra)
+    return res(pos, 'parcial', 60, **extra)

@@ -125,5 +125,34 @@ class TestFlv(Tipo, unittest.TestCase):
         self.assertEqual([x for x in varrer(M.flv(1) + bytes(3000)) if x['tipo'] == 'FLV'], [])
 
 
+class TestMpg(Tipo, unittest.TestCase):
+    def amostras(self):
+        return [(M.mpg(True), 'MPG', 'mpg', 'video'), (M.mpg(False), 'MPG', 'mpg', 'video'),
+                (M.vob(), 'VOB', 'vob', 'video')]
+
+    def test_sem_o_fim_001b9_pega_o_ultimo_pacote_inteiro(self):
+        a = M.mpg(True)[:-4]
+        r = [x for x in varrer(a + lixo(5000, 6)) if x['tipo'] == 'MPG']
+        self.assertEqual(r[0]['tamanho'], len(a))
+        self.assertEqual(r[0]['estado'], 'bom')          # parou num limite de setor de 2048
+
+    def test_marcadores_do_pack_errados_nao_passam(self):
+        for v, i, mascara in ((True, 6, 0xFB), (True, 9, 0xFE), (False, 6, 0xFE), (False, 9, 0x7F)):
+            a = bytearray(M.mpg(v))
+            for k in range(6):                           # estraga o marcador de todos os packs
+                a[2048 * k + i] &= mascara
+            self.assertEqual([x for x in varrer(bytes(a)) if x['tipo'] in ('MPG', 'VOB')], [], (v, i))
+
+    def test_menos_de_3_pacotes_nao_passa(self):
+        a = M.mpg(True, 1)
+        self.assertEqual([x for x in varrer(a + bytes(4000)) if x['tipo'] in ('MPG', 'VOB')], [])
+
+    def test_pes_gigante_deixa_parcial_no_ultimo_pacote_inteiro(self):
+        a = bytearray(M.mpg(True))
+        a[2048 * 3 + 14 + 4:2048 * 3 + 14 + 6] = b'\xff\xf0'      # PES do 4o setor diz ter 65520 bytes
+        r = [x for x in varrer(bytes(a)) if x['tipo'] == 'MPG']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', 2048 * 3 + 14))
+
+
 if __name__ == '__main__':
     unittest.main()
