@@ -22,7 +22,10 @@ def main():
     import iniciar
     codigo = iniciar.principal(exigir_admin=True)
     if codigo and sys.stdin and sys.stdin.isatty():
-        input('Aperte Enter para fechar.')   # a janela não some antes de a pessoa ler o erro
+        try:
+            input('Aperte Enter para fechar.')   # a janela não some antes de a pessoa ler o erro
+        except (EOFError, KeyboardInterrupt):
+            pass
     return codigo
 
 

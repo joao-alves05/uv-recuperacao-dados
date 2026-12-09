@@ -40,6 +40,12 @@ class TestComandoDoServico(unittest.TestCase):
         self.assertEqual(env.get('PYINSTALLER_RESET_ENVIRONMENT'), '1')
         self.assertIsNone(iniciar.ambiente_servico())   # em Python, o ambiente não muda
 
+    def test_no_exe_espera_mais_o_servico_subir(self):
+        """O serviço do .exe extrai a própria pasta antes de subir: 10 s não bastam num PC lento."""
+        self.assertEqual(iniciar.prazo_subida(), iniciar.PRAZO_SUBIDA_S)
+        with mock.patch.object(sys, 'frozen', True, create=True):
+            self.assertGreaterEqual(iniciar.prazo_subida(), 60)
+
     def test_subir_servico_no_exe_passa_o_ambiente(self):
         with mock.patch.object(sys, 'frozen', True, create=True), \
                 mock.patch.object(iniciar.subprocess, 'Popen') as popen, \
