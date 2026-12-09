@@ -36,3 +36,15 @@ def asf(video=True, pacotes=40, indice=True):
     struct.pack_into('<Q', fp, 40, cab_len + len(dados) + len(ind))
     cab = G_CABECALHO + struct.pack('<QIBB', cab_len, 2, 1, 2)
     return cab + bytes(fp) + stream + dados + ind
+
+
+# --- FLV -------------------------------------------------------------------------------------------------------------
+def flv(tags=12):
+    saida = bytearray(b'FLV\x01\x05' + struct.pack('>I', 9) + bytes(4))
+    for i in range(tags):
+        tipo = 18 if i == 0 else (8 if i % 3 == 0 else 9)
+        corpo = aleatorio(80 + 13 * i, 50 + i)
+        ts = i * 40
+        saida += bytes([tipo]) + len(corpo).to_bytes(3, 'big') + (ts & 0xFFFFFF).to_bytes(3, 'big') + bytes([ts >> 24]) \
+            + bytes(3) + corpo + struct.pack('>I', 11 + len(corpo))
+    return bytes(saida)

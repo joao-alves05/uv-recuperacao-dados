@@ -298,3 +298,41 @@ def asf(j, off, limite, a):
     if tam_arq > limite:
         return res(limite, 'parcial', 50, **extra)
     return res(tam_arq, 'bom', 100, **extra)
+
+
+# --- FLV ------------------------------------------------------------------------------------------------------------------
+_FLV_MIN_TAGS = 2
+
+
+@validador('flv')
+def flv(j, off, limite, a):
+    """FLV: cabeçalho de 9 bytes, PreviousTagSize0 = 0 e uma cadeia de tags (tipo 8, 9 ou 18, StreamID 0) em que cada
+    PreviousTagSize repete o tamanho da tag. O fim é onde a cadeia acaba; uma tag começada e incompleta deixa parcial."""
+    h = j.ler(off, 13)
+    if len(h) < 13 or h[:4] != b'FLV\x01' or not h[4] or h[4] & 0xFA or u32(h, 5, False) != 9 or u32(h, 9, False):
+        return None
+    pos, tags, incompleta = 13, 0, False
+    for _ in range(a['tamanho_max'] // 15 + 1):
+        if pos >= limite:
+            break
+        t = j.ler(off + pos, 11)
+        if len(t) < 11 or t[0] not in (8, 9, 18) or t[8:11] != b'\0\0\0':
+            incompleta = bool(t) and t[0] in (8, 9, 18) and (len(t) < 11 or t[8:11] == b'\0\0\0')
+            break
+        fim = pos + 11 + int.from_bytes(t[1:4], 'big')
+        ps = j.ler(off + fim, 4) if fim + 4 <= limite else b''
+        if len(ps) < 4:
+            incompleta = True
+            break
+        if u32(ps, 0, False) != fim - pos:
+            incompleta = True                      # parece uma tag, mas não fecha: foi danificada
+            break
+        pos, tags = fim + 4, tags + 1
+        if pos > a['tamanho_max']:
+            return None
+    if tags < _FLV_MIN_TAGS:
+        return None
+    extra = {'tipo': 'FLV', 'extensao': 'flv', 'grupo': 'video'}
+    if incompleta:
+        return res(pos, 'parcial', 50, **extra)
+    return res(pos, 'bom', 100, **extra)

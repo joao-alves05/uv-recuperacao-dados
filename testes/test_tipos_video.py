@@ -108,5 +108,22 @@ class TestAsf(Tipo, unittest.TestCase):
         self.assertEqual([x for x in varrer(bytes(a)) if x['tipo'] in ('WMV', 'WMA')], [])
 
 
+class TestFlv(Tipo, unittest.TestCase):
+    cabecalho_lixo = 16
+
+    def amostras(self):
+        return [(M.flv(), 'FLV', 'flv', 'video'), (M.flv(40), 'FLV', 'flv', 'video')]
+
+    def test_tag_que_nao_fecha_deixa_parcial_no_fim_da_ultima_boa(self):
+        a = bytearray(M.flv(12))
+        boas = M.flv(8)
+        a[len(boas) - 2] ^= 0xFF                      # PreviousTagSize da 8a tag errado
+        r = [x for x in varrer(bytes(a) + bytes(3000)) if x['tipo'] == 'FLV']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', len(M.flv(7))))
+
+    def test_so_o_cabecalho_e_uma_tag_nao_basta(self):
+        self.assertEqual([x for x in varrer(M.flv(1) + bytes(3000)) if x['tipo'] == 'FLV'], [])
+
+
 if __name__ == '__main__':
     unittest.main()
