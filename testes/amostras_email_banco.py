@@ -66,3 +66,20 @@ def dbf(n=50, versao=0x03, campos=CAMPOS_DBF, costas=0, fim=True):
     for i in range(n):
         corpo += b' ' + b''.join((b'%s%d' % (c[0].encode(), i)).ljust(c[2])[:c[2]] for c in campos)
     return bytes(h) + desc + b'\r' + bytes(costas) + corpo + (b'\x1a' if fim else b'')
+
+
+# --- MDB / ACCDB -------------------------------------------------------------------------------------------------
+def mdb(paginas=40, versao=1, semente=21):
+    """Banco Access: página 0 com a marca "Standard Jet DB" (ou ACE) e as demais com tipo 1 a 5 e o byte 01."""
+    ps = 2048 if versao == 0 else 4096
+    nome = b'Standard ACE DB' if versao >= 2 else b'Standard Jet DB'
+    p0 = bytearray(A.aleatorio(ps, semente))
+    p0[0:4] = b'\x00\x01\x00\x00'
+    p0[4:20] = nome + b'\x00'
+    p0[20] = versao
+    out = [bytes(p0)]
+    for i in range(1, paginas):
+        p = bytearray(A.aleatorio(ps, semente + i))
+        p[0], p[1] = (5, 2, 1, 1, 3, 4, 1)[i % 7], 1
+        out.append(bytes(p))
+    return b''.join(out)

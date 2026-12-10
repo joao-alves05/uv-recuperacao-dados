@@ -141,3 +141,39 @@ def dbf(j, off, limite, a):
     if j.ler(off + total - 1, 1) != b'':
         return res(cab + n * reg, 'parcial', 40, **extra) if n else None   # sem a marca de fim: tabela não fechada
     return res(total, 'bom', 100, **extra)
+
+
+# --- MDB / ACCDB (Access: Jet 3, Jet 4 e ACE) --------------------------------------------------------------------------------
+# Não há tamanho no cabeçalho: o arquivo é uma fila de páginas (2048 bytes no Jet 3, 4096 do Jet 4 em diante) e toda página
+# depois da primeira começa com um tipo (1 a 5: dados, tabela, índice, índice-folha, mapa de uso) e o byte 01.
+# O fim é a primeira página que não tem essa marca (zerada, lixo, outro arquivo). Banco criptografado não passa: as
+# páginas cifradas perdem o tipo.
+@validador('mdb')
+def mdb(j, off, limite, a):
+    h = j.ler(off, 24)
+    nome = a.get('nome_jet', 'Standard Jet DB').encode('latin-1') + b'\x00'
+    if len(h) < 24 or h[:4] != b'\x00\x01\x00\x00' or h[4:4 + len(nome)] != nome:
+        return None
+    versao = h[20]
+    ace = b'ACE' in nome
+    if versao not in ((2, 3, 4, 5, 6) if ace else (0, 1)):
+        return None
+    pagina = 2048 if versao == 0 else 4096
+    tipo, ext = ('ACCDB', 'accdb') if ace else ('MDB', 'mdb')
+    pos, ate = pagina, min(limite, a['tamanho_max'])
+    invalida = None                                         # onde está a primeira página sem a marca
+    while invalida is None:
+        n = min(1 << 20, ate - pos)
+        lote = j.ler(off + pos, n) if n > 0 else b''
+        for k in range(len(lote) // pagina):
+            if lote[k * pagina + 1] != 1 or not 1 <= lote[k * pagina] <= 5:
+                invalida = pos + k * pagina
+                break
+        else:
+            pos += len(lote) // pagina * pagina
+            if len(lote) < n or len(lote) < pagina or pos >= ate:
+                break                                       # a mídia (ou o teto) acaba antes de uma página inválida
+    fim = pos if invalida is None else invalida
+    if fim < 3 * pagina:
+        return None
+    return res(fim, 'parcial' if invalida is None else 'bom', 50 if invalida is None else 70, tipo=tipo, extensao=ext)
