@@ -157,5 +157,35 @@ class TestCur(Tipo, unittest.TestCase):
         self.assertEqual([x['tipo'] for x in varrer(M.ico(cursor=True) + bytes(2000))], ['CUR'])
 
 
+class TestDicom(Tipo, unittest.TestCase):
+    tipo, ext = 'DICOM', 'dcm'
+    cabecalho_lixo = 140
+    corte = 900
+
+    def amostras(self):
+        return [M.dicom(), M.dicom('1.2.840.10008.1.2'), M.dicom('1.2.840.10008.1.2.4.50', encapsulado=True),
+                M.dicom(sequencia=True), M.dicom('1.2.840.10008.1.2', sequencia=True, pixels=700)]
+
+    def test_acha_a_largura_e_a_altura(self):
+        r = varrer(M.dicom(linhas=40, colunas=50) + bytes(500))
+        self.assertEqual((r[0]['largura'], r[0]['altura']), (50, 40))
+
+    def test_conjunto_comprimido_nao_e_reconhecido(self):
+        self.assertEqual(varrer(M.dicom('1.2.840.10008.1.2.1.99') + bytes(500)), [])
+
+    def test_so_o_grupo_0002_nao_e_achado(self):
+        a = M.dicom()
+        corte = a.index(bytes.fromhex('0800')) - 0
+        r = [x for x in varrer(a[:corte] + bytes(3000)) if x['tipo'] == 'DICOM']
+        self.assertEqual(r, [])
+
+    def test_etiqueta_fora_de_ordem_sai_parcial(self):
+        a = bytearray(M.dicom())
+        i = a.index(bytes.fromhex('08006000'))               # (0008,0060) vira (0008,0010), antes da anterior
+        a[i + 2] = 0x01
+        r = [x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'DICOM']
+        self.assertEqual(r[0]['estado'], 'parcial')
+
+
 if __name__ == '__main__':
     unittest.main()

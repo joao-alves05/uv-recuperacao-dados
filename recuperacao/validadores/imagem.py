@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP e ICO/CUR."""
+"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP, ICO/CUR e DICOM."""
 import bisect
 import re
 import struct
@@ -401,3 +401,160 @@ def ico(j, off, limite, a):
     if cortado:
         return res(limite, 'parcial', 50, largura=largura, altura=altura)
     return res(fim_max, 'bom', 100, largura=largura, altura=altura)
+
+
+# --- DICOM ----------------------------------------------------------------------------------------------------------------
+# 128 bytes de preâmbulo, "DICM" e o grupo 0002 (sempre VR explícito, little-endian), que diz a sintaxe de transferência
+# do resto. Os elementos são percorridos pelo comprimento até o dado da imagem (7FE0,0010).
+_DICOM_VR_LONGOS = frozenset([b'OB', b'OD', b'OF', b'OL', b'OV', b'OW', b'SQ', b'SV', b'UC', b'UN', b'UR', b'UT', b'UV'])
+_DICOM_VR_CURTOS = frozenset([b'AE', b'AS', b'AT', b'CS', b'DA', b'DS', b'DT', b'FD', b'FL', b'IS', b'LO', b'LT', b'PN',
+                              b'SH', b'SL', b'SS', b'ST', b'TM', b'UI', b'UL', b'US'])
+_DICOM_INDEF = 0xFFFFFFFF
+_DICOM_ITEM, _DICOM_FIM_ITEM, _DICOM_FIM_SEQ = (0xFFFE, 0xE000), (0xFFFE, 0xE00D), (0xFFFE, 0xE0DD)
+_DICOM_MAX_ELEMENTOS = 400000
+_DICOM_PROF_MAX = 12
+_DICOM_PIXELS = (0x7FE0, 0x0010)
+
+
+class _Dicom:
+    """Estado de uma leitura: a janela, o fim permitido, a sintaxe e o que se viu pelo caminho."""
+
+    def __init__(self, j, fim, explicito, le):
+        self.j, self.fim, self.explicito, self.le = j, fim, explicito, le
+        self.elementos = 0
+        self.linhas = self.colunas = None
+
+
+def _dicom_cab(d, pos, explicito=None):
+    """(grupo, elemento, vr, comprimento, início do valor) do elemento em `pos`; None se não cabe ou não faz sentido.
+    Os itens e delimitadores (grupo FFFE) nunca têm VR."""
+    explicito = d.explicito if explicito is None else explicito
+    c = d.j.ler(pos, 12) if pos + 8 <= d.fim else b''
+    if len(c) < 8:
+        return None
+    g, e = u16(c, 0, d.le), u16(c, 2, d.le)
+    if g == 0xFFFE or not explicito:
+        return g, e, None, u32(c, 4, d.le), pos + 8
+    vr = c[4:6]
+    if vr in _DICOM_VR_LONGOS:
+        if len(c) < 12 or c[6:8] != b'\x00\x00':
+            return None
+        return g, e, vr, u32(c, 8, d.le), pos + 12
+    if vr in _DICOM_VR_CURTOS:
+        return g, e, vr, u16(c, 6, d.le), pos + 8
+    return None
+
+
+def _dicom_sequencia(d, pos, nivel):
+    """Itens de uma sequência (ou do dado da imagem encapsulado) de comprimento indefinido, até o delimitador FFFE,E0DD.
+    Devolve (posição depois dele, 'ok' | 'corte' | 'ruim')."""
+    if nivel > _DICOM_PROF_MAX:
+        return pos, 'ruim'
+    while True:
+        d.elementos += 1
+        if d.elementos > _DICOM_MAX_ELEMENTOS:
+            return pos, 'ruim'
+        h = _dicom_cab(d, pos)
+        if h is None:
+            return pos, 'corte' if pos + 8 > d.fim else 'ruim'
+        g, e, _, n, ini = h
+        if (g, e) == _DICOM_FIM_SEQ:
+            return (ini, 'ok') if n == 0 else (pos, 'ruim')
+        if (g, e) != _DICOM_ITEM:
+            return pos, 'ruim'
+        if n == _DICOM_INDEF:
+            pos, st = _dicom_conjunto(d, ini, nivel + 1)
+            if st != 'ok':
+                return pos, st
+        else:
+            if ini + n > d.fim:
+                return d.fim, 'corte'
+            pos = ini + n
+
+
+def _dicom_conjunto(d, pos, nivel):
+    """Elementos de um conjunto. No nível 0 vai até o dado da imagem (devolve a posição dele, 'pixels'); aninhado, até o
+    delimitador de item FFFE,E00D (devolve a posição depois dele, 'ok')."""
+    anterior = (-1, -1)
+    while True:
+        d.elementos += 1
+        if d.elementos > _DICOM_MAX_ELEMENTOS:
+            return pos, 'ruim'
+        h = _dicom_cab(d, pos)
+        if h is None:
+            return pos, 'corte' if pos + 8 > d.fim else 'ruim'
+        g, e, vr, n, ini = h
+        if (g, e) == _DICOM_FIM_ITEM and nivel > 0:
+            return (ini, 'ok') if n == 0 else (pos, 'ruim')
+        if g == 0xFFFE or (g, e) <= anterior:                    # a ordem das etiquetas é crescente em todo conjunto
+            return pos, 'ruim'
+        anterior = (g, e)
+        if nivel == 0 and (g, e) == _DICOM_PIXELS:
+            return pos, 'pixels'
+        if n == _DICOM_INDEF:
+            if vr not in (b'SQ', b'UN', None):
+                return pos, 'ruim'
+            pos, st = _dicom_sequencia(d, ini, nivel + 1)
+            if st != 'ok':
+                return pos, st
+            continue
+        if ini + n > d.fim:
+            return d.fim, 'corte'
+        if g == 0x0028 and e in (0x0010, 0x0011) and n == 2 and nivel == 0:
+            v = d.j.ler(ini, 2)
+            if len(v) == 2:
+                if e == 0x0010:
+                    d.linhas = u16(v, 0, d.le)
+                else:
+                    d.colunas = u16(v, 0, d.le)
+        pos = ini + n
+
+
+@validador('dicom')
+def dicom(j, off, limite, a):
+    if j.ler(off + 128, 4) != b'DICM':
+        return None
+    fim = off + limite
+    d = _Dicom(j, fim, True, True)
+    # grupo 0002: começa pelo comprimento do grupo (UL de 4 bytes) e termina exatamente onde ele diz
+    ini = off + 132
+    c = j.ler(ini, 12)
+    if len(c) < 12 or c[:8] != bytes.fromhex('02000000554c') + b'\x04\x00':
+        return None
+    fim_meta = ini + 12 + u32(c, 8)
+    if not 12 + 8 <= fim_meta - ini <= 12 + 65536 or fim_meta > fim:
+        return None
+    pos, sintaxe = ini + 12, None
+    while pos < fim_meta:
+        h = _dicom_cab(d, pos)
+        if h is None or h[0] != 2 or h[3] == _DICOM_INDEF or h[4] + h[3] > fim_meta:
+            return None
+        if h[1] == 0x0010 and h[2] == b'UI':
+            sintaxe = j.ler(h[4], h[3]).rstrip(b'\x00 ')
+        pos = h[4] + h[3]
+    if pos != fim_meta or sintaxe is None or not re.fullmatch(rb'[0-9.]{1,64}', sintaxe):
+        return None
+    if sintaxe == b'1.2.840.10008.1.2.1.99':
+        return None                                    # o conjunto de dados vem comprimido (deflate): não dá para percorrer
+    d.explicito = sintaxe != b'1.2.840.10008.1.2'
+    d.le = sintaxe != b'1.2.840.10008.1.2.2'
+    inicio_dados = pos
+    pos, estado = _dicom_conjunto(d, pos, 0)
+    if estado == 'pixels':
+        h = _dicom_cab(d, pos)
+        if h is None:
+            estado = 'corte' if pos + 8 > fim else 'ruim'
+        elif h[3] == _DICOM_INDEF:
+            pos, estado = _dicom_sequencia(d, h[4], 1)
+        elif h[4] + h[3] > fim:
+            pos, estado = fim, 'corte'
+        else:
+            pos, estado = h[4] + h[3], 'ok'
+    extra = {'largura': d.colunas, 'altura': d.linhas}
+    if estado == 'ok':
+        return res(pos - off, 'bom', 100, **extra)
+    if pos <= inicio_dados:
+        return None                                    # nenhum elemento do conjunto principal: só o grupo 0002
+    if estado == 'corte':
+        return res(min(pos, fim) - off, 'parcial', 50, **extra)
+    return res(pos - off, 'parcial', 30, **extra)
