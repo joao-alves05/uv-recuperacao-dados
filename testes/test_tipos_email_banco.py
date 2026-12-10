@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tipos da família e-mail/banco no carving: PST/OST/PAB e DBF (e, nos commits seguintes, MDB/ACCDB, KDBX/KDB)."""
+"""Tipos da família e-mail/banco no carving: PST/OST/PAB e DBF, MDB/ACCDB (e, no commit seguinte, KDBX/KDB)."""
 import hashlib
 import unittest
 
@@ -124,6 +124,53 @@ class Dbf(unittest.TestCase):
             a = achados[0]
             self.assertEqual(hashlib.sha256(img[a['offset']:a['offset'] + a['tamanho']]).hexdigest(),
                              hashlib.sha256(arq).hexdigest())
+
+
+class Mdb(unittest.TestCase):
+    def test_inteiro_seguido_de_zeros_ou_lixo_e_bom_com_o_tamanho_certo(self):
+        for versao, tipo, ext in ((0, 'MDB', 'mdb'), (1, 'MDB', 'mdb'), (2, 'ACCDB', 'accdb'), (4, 'ACCDB', 'accdb')):
+            arq = E.mdb(versao=versao)
+            for depois in (bytes(9000), A.aleatorio(9000, 5)):
+                r = validar_com('mdb', tipo, bytes(100) + arq + depois, 100)
+                self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao']), ('bom', len(arq), tipo, ext), versao)
+
+    def test_cortado_e_parcial_ate_a_ultima_pagina_inteira(self):
+        arq = E.mdb()
+        for corte in (4096 * 25 + 1500, 4096 * 25):
+            r = validar_com('mdb', 'MDB', arq[:corte])
+            self.assertEqual((r['estado'], r['tamanho']), ('parcial', 4096 * 25), corte)
+
+    def test_pagina_zerada_ou_sobrescrita_no_meio_termina_o_banco_ali(self):
+        arq = bytearray(E.mdb())
+        arq[4096 * 12:4096 * 13] = bytes(4096)
+        r = validar_com('mdb', 'MDB', bytes(arq))
+        self.assertEqual((r['estado'], r['tamanho']), ('bom', 4096 * 12))
+
+    def test_lixo_ou_zeros_depois_da_marca_nao_viram_achado(self):
+        cab = E.mdb()[:4096]
+        for versao in (0, 1, 2):
+            cab = E.mdb(versao=versao)[:4096 if versao else 2048]
+            self.assertIsNone(validar_com('mdb', 'ACCDB' if versao == 2 else 'MDB', cab + A.aleatorio(60000, 8)), versao)
+            self.assertIsNone(validar_com('mdb', 'ACCDB' if versao == 2 else 'MDB', cab + bytes(60000)), versao)
+        self.assertIsNone(validar_com('mdb', 'MDB', E.mdb(paginas=2)))        # poucas páginas para ser um banco
+
+    def test_marca_incoerente_nao_vira_achado(self):
+        arq = bytearray(E.mdb())
+        for pos, valor in ((0, 7), (20, 2), (20, 9), (4, ord('X'))):
+            ruim = bytearray(arq)
+            ruim[pos] = valor
+            self.assertIsNone(validar_com('mdb', 'MDB', bytes(ruim)), pos)
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        for versao, tipo, ext in ((1, 'MDB', 'mdb'), (3, 'ACCDB', 'accdb')):
+            arq = E.mdb(versao=versao)
+            for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+                achados, img = varrido(arq, tipo, modo, antes)
+                self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                                 [('bom', len(arq), antes, 'banco', ext)], (versao, modo))
+                a = achados[0]
+                self.assertEqual(hashlib.sha256(img[a['offset']:a['offset'] + a['tamanho']]).hexdigest(),
+                                 hashlib.sha256(arq).hexdigest())
 
 
 if __name__ == '__main__':

@@ -20,3 +20,5 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | DBF | dbf | banco | CB | 0 |  | 2147483648 | dbf |  |
 | DBF | dbf | banco | F5 | 0 |  | 2147483648 | dbf |  |
 | DBF | dbf | banco | FB | 0 |  | 2147483648 | dbf |  |
+| MDB | mdb | banco | 5374616E64617264204A657420444200 | 4 |  | 2147483648 | mdb | Access Jet 3/4 (Standard Jet DB): sem tamanho no cabeçalho; o fim é a primeira página (2048/4096) sem tipo 1 a 5 e byte 01 |
+| ACCDB | accdb | banco | 5374616E646172642041434520444200 | 4 |  | 2147483648 | mdb | Access 2007 em diante (Standard ACE DB): mesmo método do MDB; banco criptografado não é achado |
