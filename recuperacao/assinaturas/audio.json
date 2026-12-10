@@ -13,6 +13,8 @@
     {"tipo": "AAC", "grupo": "audio", "extensao": "aac", "cabecalho": "FFF8", "tamanho_max": 268435456, "validar": "aac_adts", "nota": "ADTS: 10 ou mais quadros seguidos pelo comprimento de 13 bits"},
     {"tipo": "AMR", "grupo": "audio", "extensao": "amr", "cabecalho": "2321414D520A", "tamanho_max": 134217728, "validar": "amr", "nota": "quadros pela tabela de tamanho do modo (FT)"},
     {"tipo": "AMR-WB", "grupo": "audio", "extensao": "awb", "cabecalho": "2321414D522D57420A", "tamanho_max": 134217728, "validar": "amr", "nota": "quadros pela tabela de tamanho do modo (FT)"},
+    {"tipo": "AIFF", "grupo": "audio", "extensao": "aiff", "cabecalho": "41494646", "cabecalho_offset": 8, "tamanho_max": 4294967296, "validar": "aiff", "nota": "FORM + tamanho BE + 8; o cabeçalho é a forma AIFF no offset 8"},
+    {"tipo": "AIFC", "grupo": "audio", "extensao": "aifc", "cabecalho": "41494643", "cabecalho_offset": 8, "tamanho_max": 4294967296, "validar": "aiff", "nota": "FORM + tamanho BE + 8; o cabeçalho é a forma AIFC no offset 8"},
     {"tipo": "OGG", "grupo": "audio", "extensao": "ogg", "cabecalho": "4F676753", "tamanho_max": 536870912, "validar": "ogg"},
     {"tipo": "FLAC", "grupo": "audio", "extensao": "flac", "cabecalho": "664C6143", "tamanho_max": 1073741824, "validar": "flac"}
   ]

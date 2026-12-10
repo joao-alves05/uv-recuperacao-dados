@@ -48,3 +48,25 @@ def amr(quadros=40, wb=False, semente=1):
         out += bytes([ft << 3 | 4]) + aleatorio(tabela[ft] - 1, semente + i)
         fins.append(len(out))
     return out, fins
+
+
+def _pedaco(ident, corpo):
+    return ident + struct.pack('>I', len(corpo)) + corpo + (bytes(1) if len(corpo) & 1 else b'')
+
+
+def aiff(aifc=False, quadros=2000, semente=1):
+    """FORM/AIFF (ou AIFC) com NAME de tamanho ímpar (enchimento), COMM e SSND. `fins` = fim de cada pedaço."""
+    taxa = bytes.fromhex('400eac44000000000000')                               # 44100 Hz em 80 bits
+    comm = struct.pack('>hIh', 2, quadros, 16) + taxa
+    pedacos = []
+    if aifc:
+        pedacos.append(_pedaco(b'FVER', bytes.fromhex('a2805140')))
+        comm += b'NONE' + bytes([14]) + b'not compressed' + bytes(1)
+    pedacos += [_pedaco(b'NAME', b'abc'), _pedaco(b'COMM', comm),
+                _pedaco(b'SSND', bytes(8) + aleatorio(quadros * 4, semente))]
+    corpo = (b'AIFC' if aifc else b'AIFF') + b''.join(pedacos)
+    fins, pos = [], 12
+    for p in pedacos:
+        pos += len(p)
+        fins.append(pos)
+    return b'FORM' + struct.pack('>I', len(corpo)) + corpo, fins

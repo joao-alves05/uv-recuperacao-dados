@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de áudio: MP3 (com e sem ID3), AAC ADTS, AMR, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
+"""Validadores de áudio: MP3 (com e sem ID3), AAC ADTS, AMR, AIFF/AIFC, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
 import re
 import struct
 import zlib
@@ -160,6 +160,54 @@ def amr(j, off, limite, a):
     if quadros < 5 or com_voz < 3:
         return None
     return res(pos - off, 'parcial' if cortado else 'bom', 50 if cortado else 80)
+
+
+# --- AIFF e AIFC -----------------------------------------------------------------------------------------------------
+@validador('aiff')
+def aiff(j, off, limite, a):
+    """`FORM` + tamanho (big-endian, +8 = tamanho do arquivo) + `AIFF` ou `AIFC`, e os pedaços (4 letras ASCII + tamanho
+    big-endian, com 1 byte de enchimento se ímpar) encadeados até o fim declarado. Precisa de COMM (canais, bits por
+    amostra) e SSND. Bom: a cadeia fecha no fim declarado. Cortado: `parcial`, até o pedaço que não coube (se o corte pega
+    o miolo do SSND, até o fim dos dados). Pedaço inválido no meio: `parcial` até ali; sem COMM válido não é achado."""
+    h = j.ler(off, 12)
+    if len(h) < 12 or h[:4] != b'FORM' or h[8:12] not in (b'AIFF', b'AIFC'):
+        return None
+    tam = u32(h, 4, False) + 8
+    if tam < 12 + 26 + 16 or tam > a['tamanho_max']:
+        return None
+    disp = min(tam, limite)                                  # o que existe de fato, relativo a off
+    pos, comm, ssnd, estado, parte = 12, False, False, 'bom', None
+    while pos < tam:
+        c = j.ler(off + pos, 8)
+        if pos + 8 > disp or len(c) < 8:
+            estado = 'parcial'
+            break
+        ident, tc = c[:4], u32(c, 4, False)
+        if not re.fullmatch(rb'[ -~]{4}', ident) or pos + 8 + tc > tam:
+            estado = 'parcial'
+            break
+        if ident == b'COMM':
+            corpo = j.ler(off + pos + 8, 18)
+            if comm or tc < 18 or len(corpo) < 18 or u16(corpo, 0, False) == 0 or not 1 <= u16(corpo, 6, False) <= 32:
+                estado = 'parcial'
+                break
+            comm = True
+        elif ident == b'SSND':
+            if ssnd or tc < 8:
+                estado = 'parcial'
+                break
+            ssnd = True
+        if pos + 8 + tc > disp:                              # o corte pegou este pedaço no meio
+            estado, parte = 'parcial', ident
+            break
+        pos += 8 + tc + (tc & 1)
+    if not comm:
+        return None
+    if estado == 'bom':
+        return res(tam, 'bom', 100) if ssnd else res(tam, 'parcial', 40)
+    if parte == b'SSND':
+        return res(disp, 'parcial', 50)
+    return res(pos, 'parcial', 50)
 
 
 # --- OGG (Vorbis, Opus, FLAC e Theora em Ogg) ---------------------------------------------------------------------------
