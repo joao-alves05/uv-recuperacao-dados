@@ -11,3 +11,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | WEBP | webp | foto | 52494646 | 0 |  | 268435456 | webp | RIFF com forma WEBP; o fim é o tamanho do RIFF + 8, conferindo os pedaços VP8, VP8L e VP8X |
 | ICO | ico | foto | 00000100 | 0 |  | 33554432 | ico | Ícone; cabeçalho curto, então a estrutura é conferida inteira (contagem 1 a 64, primeira imagem após o diretório, cada imagem em PNG ou bitmap); o fim é o maior deslocamento + tamanho |
 | CUR | cur | foto | 00000200 | 0 |  | 33554432 | ico | Cursor; mesma estrutura do ícone, com o ponto quente no lugar de planos e bits |
+| DICOM | dcm | foto | 4449434D | 128 |  | 2147483648 | dicom | Exame médico; DICM depois de 128 bytes de preâmbulo; percorre os elementos pelo comprimento até o dado da imagem (ou o delimitador FFFE,E0DD); conjunto comprimido (deflate) não é reconhecido |

@@ -67,3 +67,52 @@ def ico(cursor=False, lados=(16, 32), png_no_ultimo=True):
         entradas += struct.pack('<BBBBHHII', lado % 256, lado % 256, 0, 0, a, b, len(im), desl)
         desl += len(im)
     return cab + entradas + b''.join(imagens)
+
+
+# --- DICOM ---------------------------------------------------------------------------------------------------------
+_LONGOS = (b'OB', b'OD', b'OF', b'OL', b'OV', b'OW', b'SQ', b'SV', b'UC', b'UN', b'UR', b'UT', b'UV')
+
+
+def _el(g, e, vr, valor, explicito=True, indef=False):
+    """Elemento little-endian. `indef`: comprimento indefinido (para SQ e dado da imagem encapsulado)."""
+    if len(valor) & 1:
+        valor += b' '
+    n = 0xFFFFFFFF if indef else len(valor)
+    if not explicito:
+        return struct.pack('<HHI', g, e, n) + valor
+    if vr in _LONGOS:
+        return struct.pack('<HH', g, e) + vr + bytes(2) + struct.pack('<I', n) + valor
+    return struct.pack('<HH', g, e) + vr + struct.pack('<H', n) + valor
+
+
+def _item(conteudo, indef=False):
+    if indef:
+        return struct.pack('<HHI', 0xFFFE, 0xE000, 0xFFFFFFFF) + conteudo + struct.pack('<HHI', 0xFFFE, 0xE00D, 0)
+    return struct.pack('<HHI', 0xFFFE, 0xE000, len(conteudo)) + conteudo
+
+
+FIM_SEQ = struct.pack('<HHI', 0xFFFE, 0xE0DD, 0)
+
+
+def dicom(sintaxe='1.2.840.10008.1.2.1', pixels=4000, encapsulado=False, sequencia=False, linhas=40, colunas=50):
+    """Arquivo DICOM: preâmbulo, DICM, grupo 0002, conjunto principal e dado da imagem. `sintaxe` decide VR implícito/explícito
+    e o dado encapsulado (comprimento indefinido, itens e delimitador)."""
+    explicito = sintaxe != '1.2.840.10008.1.2'
+    uid = sintaxe.encode()
+    meta_corpo = (_el(2, 1, b'OB', b'\x00\x01') + _el(2, 2, b'UI', b'1.2.840.10008.5.1.4.1.1.7')
+                  + _el(2, 3, b'UI', b'1.2.826.0.1.3680043.8.498.1') + _el(2, 0x10, b'UI', uid)
+                  + _el(2, 0x12, b'UI', b'1.2.826.0.1.3680043.8.498'))
+    meta = _el(2, 0, b'UL', struct.pack('<I', len(meta_corpo))) + meta_corpo
+    ex = explicito
+    dados = _el(8, 0x16, b'UI', b'1.2.840.10008.5.1.4.1.1.7', ex) + _el(8, 0x60, b'CS', b'OT', ex)
+    if sequencia:         # sequência de comprimento indefinido com um item de comprimento indefinido dentro
+        dados += _el(8, 0x1140, b'SQ', _item(_el(8, 0x1150, b'UI', b'1.2.3.4', ex), indef=True) + FIM_SEQ, ex, indef=True)
+    dados += _el(0x10, 0x10, b'PN', b'TESTE^SINTETICO', ex)
+    dados += (_el(0x28, 2, b'US', struct.pack('<H', 1), ex) + _el(0x28, 0x10, b'US', struct.pack('<H', linhas), ex)
+              + _el(0x28, 0x11, b'US', struct.pack('<H', colunas), ex))
+    if encapsulado:
+        quadro = aleatorio(pixels, 11)
+        dados += (_el(0x7FE0, 0x10, b'OB', _item(b'') + _item(quadro) + FIM_SEQ, ex, indef=True))
+    else:
+        dados += _el(0x7FE0, 0x10, b'OW', aleatorio(pixels, 12), ex)
+    return bytes(128) + b'DICM' + meta + dados
