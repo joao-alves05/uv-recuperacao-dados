@@ -159,5 +159,41 @@ class Amr(Tipo, unittest.TestCase):
         self.assertIsNotNone(validador('amr', AA.amr(5)[0] + bytes(2000)))
 
 
+class Aiff(Tipo, unittest.TestCase):
+    NOME, TIPO, EXT = 'aiff', 'AIFF', 'aiff'
+    CAB = bytes.fromhex('464f524d00002000') + b'AIFF'
+
+    def amostra(self):
+        return AA.aiff()
+
+    def corte(self, arq, fins):
+        ponto = fins[-2] + 500                                  # no miolo do SSND: os dados até ali valem
+        return ponto, ponto
+
+    def test_aifc_tem_tipo_e_extensao_proprios_e_corte_no_comm_nao_e_achado(self):
+        arq, fins = AA.aiff(aifc=True)
+        img = bytes(1024) + arq + bytes(3000)
+        self.assertEqual([(a['tipo'], a['extensao'], a['estado'], a['tamanho']) for a in varrer(img)[0]],
+                         [('AIFC', 'aifc', 'bom', len(arq))])
+        self.assertIsNone(validador('aiff', arq[:fins[-3] + 12]))     # cortado dentro do COMM: sem os canais, não prova nada
+        r = validador('aiff', arq[:fins[-2] + 4])                      # cortado logo depois do COMM, antes do SSND
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fins[-2]))
+
+    def test_sem_comm_valido_ou_com_tamanho_de_pedaco_absurdo_nao_e_achado(self):
+        arq, _ = AA.aiff()
+        sem_comm = arq.replace(b'COMM', b'JUNK')
+        self.assertIsNone(validador('aiff', sem_comm + bytes(3000)))
+        ruim = bytearray(arq)
+        ruim[12 + 12 + 4:12 + 12 + 8] = bytes.fromhex('7fffffff')   # tamanho do primeiro pedaço maior que o FORM
+        self.assertIsNone(validador('aiff', bytes(ruim) + bytes(3000)))
+
+    def test_form_declarando_mais_do_que_existe_e_pedaco_ruim_no_meio_e_parcial(self):
+        arq, fins = AA.aiff()
+        ruim = bytearray(arq)
+        ruim[fins[1]:fins[1] + 4] = bytes.fromhex('00010203')   # o SSND perde o nome
+        r = validador('aiff', bytes(ruim) + bytes(3000))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fins[1]))
+
+
 if __name__ == '__main__':
     unittest.main()
