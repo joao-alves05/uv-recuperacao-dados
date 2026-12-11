@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Amostras sintéticas da família e-mail/banco: arquivos pequenos montados em Python (nenhum arquivo de cliente)."""
+import hashlib
 import struct
 import zlib
 
@@ -83,3 +84,40 @@ def mdb(paginas=40, versao=1, semente=21):
         p[0], p[1] = (5, 2, 1, 1, 3, 4, 1)[i % 7], 1
         out.append(bytes(p))
     return b''.join(out)
+
+
+# --- KeePass -----------------------------------------------------------------------------------------------------
+def _campo(i, dados, tam=4):
+    return bytes([i]) + len(dados).to_bytes(tam, 'little') + dados
+
+
+def kdbx4(blocos=(3000, 3000, 2500), semente=31):
+    """KDBX 4: cabeçalho com SHA-256 e HMAC, blocos [HMAC][tamanho][dados] e o bloco final de tamanho 0."""
+    r = lambda n, k: A.aleatorio(n, semente + k)
+    cab = (b'\x03\xd9\xa2\x9a\x67\xfb\x4b\xb5' + struct.pack('<HH', 1, 4)
+           + _campo(2, bytes.fromhex('31c1f2e6bf714350be5805216afc5aff')) + _campo(3, struct.pack('<I', 1))
+           + _campo(4, r(32, 1)) + _campo(7, r(16, 2)) + _campo(11, r(120, 3)) + _campo(0, b'\r\n\r\n'))
+    corpo = b''.join(r(32, 10 + i).replace(b'\x00', b'\x01') + struct.pack('<I', n) + r(n, 20 + i)
+                     for i, n in enumerate(blocos))
+    return cab + hashlib.sha256(cab).digest() + r(32, 4) + corpo + r(32, 5).replace(b'\x00', b'\x01') + struct.pack('<I', 0)
+
+
+def kdbx3(payload=6000, semente=41):
+    """KDBX 3: cabeçalho com campos de 2 bytes e corpo cifrado (aleatório) até o fim."""
+    r = lambda n, k: A.aleatorio(n, semente + k)
+    cab = (b'\x03\xd9\xa2\x9a\x67\xfb\x4b\xb5' + struct.pack('<HH', 1, 3)
+           + _campo(2, bytes.fromhex('31c1f2e6bf714350be5805216afc5aff'), 2) + _campo(3, struct.pack('<I', 1), 2)
+           + _campo(4, r(32, 1), 2) + _campo(5, r(32, 2), 2) + _campo(6, struct.pack('<Q', 6000), 2)
+           + _campo(7, r(16, 3), 2) + _campo(8, r(32, 4), 2) + _campo(9, r(32, 5), 2)
+           + _campo(10, struct.pack('<I', 2), 2) + _campo(0, b'\r\n\r\n', 2))
+    return cab + r(payload // 16 * 16, 9).replace(b'\x00', b'\x01')
+
+
+def kdb(payload=4000, semente=51):
+    """KDB 1.x: cabeçalho de 124 bytes e corpo cifrado."""
+    cab = bytearray(A.aleatorio(124, semente))
+    cab[:8] = b'\x03\xd9\xa2\x9a\x65\xfb\x4b\xb5'
+    struct.pack_into('<II', cab, 8, 3, 0x00030002)
+    struct.pack_into('<II', cab, 48, 3, 25)
+    struct.pack_into('<I', cab, 120, 50000)
+    return bytes(cab) + A.aleatorio(payload // 16 * 16, semente + 1).replace(b'\x00', b'\x01')

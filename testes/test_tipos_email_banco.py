@@ -173,5 +173,97 @@ class Mdb(unittest.TestCase):
                                  hashlib.sha256(arq).hexdigest())
 
 
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+class Kdbx4(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_tamanho_certo(self):
+        arq = E.kdbx4()
+        for depois in (bytes(5000), A.aleatorio(5000, 2)):
+            r = validar_com('kdbx', 'KDBX', bytes(100) + arq + depois, 100)
+            self.assertEqual((r['estado'], r['tamanho']), ('bom', len(arq)))
+
+    def test_cortado_e_parcial_ate_o_ultimo_bloco_inteiro(self):
+        arq = E.kdbx4()
+        terminador = len(arq) - 36                          # onde começa o bloco final de tamanho 0
+        r = validar_com('kdbx', 'KDBX', arq[:len(arq) - 20])
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', terminador))
+        r = validar_com('kdbx', 'KDBX', arq[:terminador - 1000])        # corta dentro do 3o bloco (2500 + 36)
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', terminador - 2536))
+        self.assertIsNone(validar_com('kdbx', 'KDBX', arq[:terminador - 2536 - 3000 - 36 - 3000 - 36 + 100]))   # nenhum bloco inteiro
+
+    def test_lixo_ou_zeros_depois_do_cabecalho_nao_viram_achado(self):
+        arq = E.kdbx4()
+        cab = arq[:arq.index(b'\r\n\r\n') + 4]
+        self.assertIsNone(validar_com('kdbx', 'KDBX', cab + A.aleatorio(20000, 3)))
+        self.assertIsNone(validar_com('kdbx', 'KDBX', cab + bytes(20000)))
+        self.assertIsNone(validar_com('kdbx', 'KDBX', arq[:8] + A.aleatorio(20000, 4)))
+        self.assertIsNone(validar_com('kdbx', 'KDBX', arq[:8] + bytes(20000)))
+        # cabeçalho e SHA-256 certos, mas o HMAC do bloco é zero: não há dado de verdade
+        zerado = cab + hashlib.sha256(cab).digest() + A.aleatorio(32, 5) + bytes(5000)
+        self.assertIsNone(validar_com('kdbx', 'KDBX', zerado))
+
+    def test_cabecalho_alterado_nao_confere_com_o_sha256(self):
+        arq = bytearray(E.kdbx4())
+        arq[40] ^= 1
+        self.assertIsNone(validar_com('kdbx', 'KDBX', bytes(arq)))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        arq = E.kdbx4()
+        for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+            achados, img = varrido(arq, 'KDBX', modo, antes)
+            self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                             [('bom', len(arq), antes, 'banco', 'kdbx')], modo)
+            a = achados[0]
+            self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+
+class Kdbx3eKdb(unittest.TestCase):
+    CASOS = (('kdbx', 'KDBX', E.kdbx3), ('kdb', 'KDB', E.kdb))
+
+    def test_termina_nos_zeros_como_parcial_de_pontuacao_baixa(self):
+        for nome, tipo, monta in self.CASOS:
+            arq = monta()
+            r = validar_com(nome, tipo, bytes(100) + arq + bytes(9000), 100)
+            self.assertEqual((r['estado'], r['tamanho']), ('parcial', len(arq)), nome)
+            self.assertLessEqual(r['pontuacao'], 40)
+
+    def test_corpo_cortado_vai_ate_o_fim_da_midia_alinhado_a_16(self):
+        for nome, tipo, monta in self.CASOS:
+            arq = monta()
+            corte = len(arq) - 995 if nome == 'kdbx' else len(arq) - 997
+            cab = len(arq) - 6000 if nome == 'kdbx' else 124        # tamanho do cabeçalho (o corpo tem 6000 / 4000 bytes)
+            r = validar_com(nome, tipo, arq[:corte])
+            self.assertEqual((r['estado'], r['tamanho']), ('parcial', cab + (corte - cab) // 16 * 16), nome)
+            self.assertLessEqual(r['pontuacao'], 20)
+
+    def test_lixo_ou_zeros_depois_do_cabecalho_nao_viram_achado(self):
+        k3, k1 = E.kdbx3(), E.kdb()
+        for nome, tipo, cab in (('kdbx', 'KDBX', k3[:k3.index(b'\r\n\r\n') + 4]), ('kdb', 'KDB', k1[:124])):
+            self.assertIsNone(validar_com(nome, tipo, cab + bytes(20000)), nome)
+            self.assertIsNone(validar_com(nome, tipo, cab[:8] + A.aleatorio(20000, 6)), nome)
+            self.assertIsNone(validar_com(nome, tipo, cab[:8] + bytes(20000)), nome)
+
+    def test_cabecalho_kdb_incoerente_nao_vira_achado(self):
+        arq = E.kdb()
+        for pos, valor in ((8, b'\x00\x00\x00\x00'), (8, b'\x13\x00\x00\x00'), (12, b'\x02\x00\x04\x00'),
+                           (48, bytes(4)), (48, b'\xff\xff\xff\xff'), (120, bytes(4))):
+            ruim = bytearray(arq)
+            ruim[pos:pos + 4] = valor
+            self.assertIsNone(validar_com('kdb', 'KDB', bytes(ruim)), pos)
+
+    def test_varredura_acha_no_offset_certo_e_o_trecho_confere(self):
+        for nome, tipo, monta in self.CASOS:
+            arq = monta()
+            for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+                img = A.aleatorio(antes, 11) + arq + bytes(9000)
+                achados = [a for a in varrer(img, modo)[0] if a['tipo'] == tipo]
+                self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                                 [('parcial', len(arq), antes, 'banco', nome)], (nome, modo))
+                a = achados[0]
+                self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+
 if __name__ == '__main__':
     unittest.main()

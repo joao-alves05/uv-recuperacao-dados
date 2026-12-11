@@ -18,6 +18,8 @@
     {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "F5", "tamanho_max": 2147483648, "validar": "dbf"},
     {"tipo": "DBF", "grupo": "banco", "extensao": "dbf", "cabecalho": "FB", "tamanho_max": 2147483648, "validar": "dbf"},
     {"tipo": "MDB", "grupo": "banco", "extensao": "mdb", "cabecalho": "5374616E64617264204A657420444200", "cabecalho_offset": 4, "tamanho_max": 2147483648, "validar": "mdb", "nota": "Access Jet 3/4 (Standard Jet DB): sem tamanho no cabeçalho; o fim é a primeira página (2048/4096) sem tipo 1 a 5 e byte 01"},
-    {"tipo": "ACCDB", "grupo": "banco", "extensao": "accdb", "cabecalho": "5374616E646172642041434520444200", "cabecalho_offset": 4, "tamanho_max": 2147483648, "validar": "mdb", "nome_jet": "Standard ACE DB", "nota": "Access 2007 em diante (Standard ACE DB): mesmo método do MDB; banco criptografado não é achado"}
+    {"tipo": "ACCDB", "grupo": "banco", "extensao": "accdb", "cabecalho": "5374616E646172642041434520444200", "cabecalho_offset": 4, "tamanho_max": 2147483648, "validar": "mdb", "nome_jet": "Standard ACE DB", "nota": "Access 2007 em diante (Standard ACE DB): mesmo método do MDB; banco criptografado não é achado"},
+    {"tipo": "KDBX", "grupo": "banco", "extensao": "kdbx", "cabecalho": "03D9A29A67FB4BB5", "tamanho_max": 268435456, "validar": "kdbx", "nota": "KeePass 2.x: cabeçalho com SHA-256 conferido; KDBX 4 vai pelos blocos até o de tamanho 0 (bom); KDBX 3, cifrado sem tamanho, vai até os zeros (parcial)"},
+    {"tipo": "KDB", "grupo": "banco", "extensao": "kdb", "cabecalho": "03D9A29A65FB4BB5", "tamanho_max": 268435456, "validar": "kdb", "nota": "KeePass 1.x: cabeçalho de 124 bytes conferido; corpo cifrado sem tamanho, vai até os zeros (parcial, pontuação baixa)"}
   ]
 }
