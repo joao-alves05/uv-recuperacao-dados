@@ -15,6 +15,7 @@
     {"tipo": "AMR-WB", "grupo": "audio", "extensao": "awb", "cabecalho": "2321414D522D57420A", "tamanho_max": 134217728, "validar": "amr", "nota": "quadros pela tabela de tamanho do modo (FT)"},
     {"tipo": "AIFF", "grupo": "audio", "extensao": "aiff", "cabecalho": "41494646", "cabecalho_offset": 8, "tamanho_max": 4294967296, "validar": "aiff", "nota": "FORM + tamanho BE + 8; o cabeçalho é a forma AIFF no offset 8"},
     {"tipo": "AIFC", "grupo": "audio", "extensao": "aifc", "cabecalho": "41494643", "cabecalho_offset": 8, "tamanho_max": 4294967296, "validar": "aiff", "nota": "FORM + tamanho BE + 8; o cabeçalho é a forma AIFC no offset 8"},
+    {"tipo": "MIDI", "grupo": "audio", "extensao": "mid", "cabecalho": "4D54686400000006", "tamanho_max": 33554432, "validar": "midi", "nota": "soma das trilhas MTrk declaradas, cada uma terminando em FF 2F 00"},
     {"tipo": "OGG", "grupo": "audio", "extensao": "ogg", "cabecalho": "4F676753", "tamanho_max": 536870912, "validar": "ogg"},
     {"tipo": "FLAC", "grupo": "audio", "extensao": "flac", "cabecalho": "664C6143", "tamanho_max": 1073741824, "validar": "flac"}
   ]

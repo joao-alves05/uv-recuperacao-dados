@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de áudio: MP3 (com e sem ID3), AAC ADTS, AMR, AIFF/AIFC, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
+"""Validadores de áudio: MP3 (com e sem ID3), AAC ADTS, AMR, AIFF/AIFC, MIDI, OGG (Vorbis, Opus, FLAC em Ogg) e FLAC nativo."""
 import re
 import struct
 import zlib
@@ -208,6 +208,42 @@ def aiff(j, off, limite, a):
     if parte == b'SSND':
         return res(disp, 'parcial', 50)
     return res(pos, 'parcial', 50)
+
+
+# --- MIDI (SMF) ------------------------------------------------------------------------------------------------------
+_MTHD = bytes.fromhex('4d546864' '00000006')
+
+
+@validador('midi')
+def midi(j, off, limite, a):
+    """`MThd` com tamanho 6 (formato 0 a 2, ao menos 1 trilha, divisão não nula) e as trilhas `MTrk` declaradas, uma atrás
+    da outra: cada uma tem de terminar no meta-evento de fim de trilha (FF 2F 00). O tamanho é a soma dos cabeçalhos e das
+    trilhas. Faltando trilha (cortado ou danificado), `parcial` até a última trilha inteira; sem nenhuma trilha inteira não
+    é achado, porque cabeçalho de 14 bytes sozinho não prova nada."""
+    h = j.ler(off, 14)
+    if len(h) < 14 or h[:8] != _MTHD:
+        return None
+    formato, trilhas, divisao = u16(h, 8, False), u16(h, 10, False), u16(h, 12, False)
+    if formato > 2 or trilhas < 1 or (formato == 0 and trilhas != 1) or divisao == 0:
+        return None
+    if divisao & 0x8000 and ((divisao >> 8) not in (0xE8, 0xE7, 0xE3, 0xE2) or divisao & 0xFF == 0):
+        return None
+    fim = off + limite
+    pos, feitas = off + 14, 0
+    while feitas < trilhas and pos + 8 <= fim:
+        t = j.ler(pos, 8)
+        if len(t) < 8 or t[:4] != b'MTrk':
+            break
+        ln = u32(t, 4, False)
+        fim_t = pos + 8 + ln
+        if ln < 3 or fim_t > fim or j.ler(fim_t - 3, 3) != bytes.fromhex('ff2f00'):
+            break
+        pos, feitas = fim_t, feitas + 1
+    if not feitas:
+        return None
+    if feitas == trilhas:
+        return res(pos - off, 'bom', 95)
+    return res(pos - off, 'parcial', 50)
 
 
 # --- OGG (Vorbis, Opus, FLAC e Theora em Ogg) ---------------------------------------------------------------------------

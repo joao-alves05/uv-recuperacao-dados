@@ -70,3 +70,15 @@ def aiff(aifc=False, quadros=2000, semente=1):
         pos += len(p)
         fins.append(pos)
     return b'FORM' + struct.pack('>I', len(corpo)) + corpo, fins
+
+
+def midi(trilhas=3, formato=1, semente=1):
+    """SMF com `trilhas` trilhas de notas, cada uma terminando no meta-evento de fim de trilha. `fins` = fim de cada trilha."""
+    out, fins = b'MThd' + struct.pack('>IHHH', 6, formato, trilhas, 480), []
+    for i in range(trilhas):
+        ev = b''.join(bytes([0, 0x90, 40 + (semente + i + k) % 40, 100, 0x60, 0x80, 40 + (semente + i + k) % 40, 0])
+                      for k in range(30 + 20 * i))
+        corpo = ev + bytes.fromhex('00ff2f00')
+        out += b'MTrk' + struct.pack('>I', len(corpo)) + corpo
+        fins.append(len(out))
+    return out, fins
