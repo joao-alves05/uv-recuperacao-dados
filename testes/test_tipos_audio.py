@@ -195,5 +195,44 @@ class Aiff(Tipo, unittest.TestCase):
         self.assertEqual((r['estado'], r['tamanho']), ('parcial', fins[1]))
 
 
+class Midi(Tipo, unittest.TestCase):
+    NOME, TIPO, EXT = 'midi', 'MIDI', 'mid'
+    CAB = bytes.fromhex('4d54686400000006' '0001' '0003' '01e0')
+
+    def amostra(self):
+        return AA.midi(3)
+
+    def corte(self, arq, fins):
+        return fins[1] + 20, fins[1]
+
+    def test_formato_0_com_uma_trilha_e_formato_2(self):
+        for formato, n in ((0, 1), (2, 3)):
+            arq, _ = AA.midi(n, formato)
+            r = validador('midi', arq + bytes(2000))
+            self.assertEqual((r['estado'], r['tamanho']), ('bom', len(arq)), formato)
+
+    def test_cortado_na_primeira_trilha_nao_e_achado_e_o_cabecalho_sozinho_tambem_nao(self):
+        arq, fins = AA.midi(3)
+        self.assertIsNone(validador('midi', arq[:fins[0] - 40]))
+        self.assertIsNone(validador('midi', arq[:14] + bytes(3000)))
+
+    def test_trilha_sem_fim_de_trilha_ou_com_cabecalho_errado_encerra_ali(self):
+        arq, fins = AA.midi(3)
+        sem_fim = bytearray(arq)
+        sem_fim[fins[1] - 1] = 1                                  # a segunda trilha não termina em FF 2F 00
+        r = validador('midi', bytes(sem_fim) + bytes(2000))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fins[0]))
+        sem_mtrk = arq[:fins[0]] + b'MTrx' + arq[fins[0] + 4:]
+        r = validador('midi', sem_mtrk + bytes(2000))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fins[0]))
+
+    def test_cabecalho_incoerente_nao_e_achado(self):
+        arq, _ = AA.midi(1, 0)
+        self.assertIsNone(validador('midi', arq[:8] + bytes.fromhex('0003') + arq[10:]))     # formato 3 não existe
+        self.assertIsNone(validador('midi', arq[:10] + bytes(2) + arq[12:]))                 # zero trilhas
+        self.assertIsNone(validador('midi', arq[:12] + bytes(2) + arq[14:]))   # divisão zero
+        self.assertIsNone(validador('midi', arq[:10] + bytes.fromhex('0002') + arq[12:]))   # formato 0 com 2 trilhas
+
+
 if __name__ == '__main__':
     unittest.main()

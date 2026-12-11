@@ -18,5 +18,6 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | AMR-WB | awb | audio | 2321414D522D57420A | 0 |  | 134217728 | amr | quadros pela tabela de tamanho do modo (FT) |
 | AIFF | aiff | audio | 41494646 | 8 |  | 4294967296 | aiff | FORM + tamanho BE + 8; o cabeçalho é a forma AIFF no offset 8 |
 | AIFC | aifc | audio | 41494643 | 8 |  | 4294967296 | aiff | FORM + tamanho BE + 8; o cabeçalho é a forma AIFC no offset 8 |
+| MIDI | mid | audio | 4D54686400000006 | 0 |  | 33554432 | midi | soma das trilhas MTrk declaradas, cada uma terminando em FF 2F 00 |
 | OGG | ogg | audio | 4F676753 | 0 |  | 536870912 | ogg |  |
 | FLAC | flac | audio | 664C6143 | 0 |  | 1073741824 | flac |  |
