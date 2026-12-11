@@ -187,5 +187,46 @@ class TestDicom(Tipo, unittest.TestCase):
         self.assertEqual(r[0]['estado'], 'parcial')
 
 
+class TestPsd(Tipo, unittest.TestCase):
+    tipo, ext = 'PSD', 'psd'
+    cabecalho_lixo = 26
+    corte = 1500
+
+    def amostras(self):
+        return [M.psd(), M.psd(rle=True), M.psd(canais=4, prof=16, largura=20, altura=10), M.psd(canais=1, modo=1)]
+
+    def test_raw_e_rle_acham_o_fim_pelas_contas(self):
+        for rle in (False, True):
+            a = M.psd(rle=rle)
+            r = varrer(a + lixo(3000))
+            self.assertEqual((r[0]['tipo'], r[0]['estado'], r[0]['tamanho']), ('PSD', 'bom', len(a)))
+            self.assertEqual((r[0]['largura'], r[0]['altura']), (40, 30))
+
+    def test_cabecalho_sem_recursos_nao_passa(self):
+        a = bytearray(M.psd())
+        a[30:34] = bytes(4)                               # seção de recursos vazia
+        self.assertEqual([x for x in varrer(bytes(a) + bytes(5000)) if x['tipo'] == 'PSD'], [])
+
+    def test_tabela_rle_absurda_nao_passa(self):
+        a = bytearray(M.psd(rle=True))
+        inicio = 26 + 4 + 4 + 28 + 4 + 300                 # cabeçalho, cores, recursos, camadas: aí começa a imagem
+        self.assertEqual(bytes(a[inicio:inicio + 2]), bytes.fromhex('0001'))
+        a[inicio + 2:inicio + 4] = bytes.fromhex('ffff')    # a primeira linha diria ter 65535 bytes
+        self.assertEqual([x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'PSD'], [])
+
+
+class TestPsb(Tipo, unittest.TestCase):
+    tipo, ext = 'PSB', 'psb'
+    cabecalho_lixo = 26
+    corte = 1500
+
+    def amostras(self):
+        return [M.psd(grande=True), M.psd(grande=True, rle=True)]
+
+    def test_versao_decide_entre_psd_e_psb(self):
+        self.assertEqual([x['tipo'] for x in varrer(M.psd(grande=True) + bytes(500))], ['PSB'])
+        self.assertEqual([x['tipo'] for x in varrer(M.psd() + bytes(500))], ['PSD'])
+
+
 if __name__ == '__main__':
     unittest.main()
