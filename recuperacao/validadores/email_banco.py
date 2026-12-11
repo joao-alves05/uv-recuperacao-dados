@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
-"""Validadores de e-mail e banco de dados: SQLite, PST/OST/PAB, DBF."""
+"""Validadores de e-mail e banco de dados: SQLite, PST/OST/PAB, DBF, MDB/ACCDB, KDBX/KDB."""
 import datetime
+import hashlib
 import re
 import zlib
 
-from ._base import (_data, res, u16, u32, u64)
+from ._base import (_ate_zeros, _data, res, u16, u32, u64)
 from ._registro import validador
 
 
@@ -138,7 +139,7 @@ def dbf(j, off, limite, a):
     extra = dict(data=_data(ano, h[2], h[3]))
     if not inteiro:
         return res(cab + q * reg, 'parcial', 50, **extra)
-    if j.ler(off + total - 1, 1) != b'':
+    if j.ler(off + total - 1, 1) != b'\x1a':
         return res(cab + n * reg, 'parcial', 40, **extra) if n else None   # sem a marca de fim: tabela não fechada
     return res(total, 'bom', 100, **extra)
 
@@ -177,3 +178,78 @@ def mdb(j, off, limite, a):
     if fim < 3 * pagina:
         return None
     return res(fim, 'parcial' if invalida is None else 'bom', 50 if invalida is None else 70, tipo=tipo, extensao=ext)
+
+
+# --- KeePass: KDBX 3 e 4 (2.x) e KDB (1.x) ------------------------------------------------------------------------------------
+# KDBX 4: campos do cabeçalho (id, tamanho de 4 bytes), SHA-256 do cabeçalho, HMAC e depois blocos [HMAC 32][tamanho 4][dados]
+# até um bloco de tamanho 0: o fim é exato. KDBX 3 e KDB têm o corpo todo cifrado e sem tamanho: o fim é o começo da primeira
+# corrida de zeros (alinhado a 16 bytes, o bloco do AES) e o achado é sempre parcial, com pontuação baixa.
+_KDBX_ASSINATURA = b'\x03\xd9\xa2\x9a\x67\xfb\x4b\xb5'
+_KDB_ASSINATURA = b'\x03\xd9\xa2\x9a\x65\xfb\x4b\xb5'
+_KDBX_TAMANHOS = {3: {2: (16,), 3: (4,), 4: (32,), 5: (32,), 6: (8,), 7: (16,), 8: (32,), 9: (32,), 10: (4,)},
+                  4: {2: (16,), 3: (4,), 4: (32,), 7: (12, 16)}}
+
+
+@validador('kdbx')
+def kdbx(j, off, limite, a):
+    c = j.ler(off, 1 << 16)
+    if len(c) < 12 or c[:8] != _KDBX_ASSINATURA or u16(c, 10) not in (3, 4) or u16(c, 8) > 9:
+        return None
+    maior = u16(c, 10)
+    tam_campo = 2 if maior == 3 else 4
+    obrigatorios = _KDBX_TAMANHOS[maior]
+    pos, campos = 12, {}
+    while True:
+        if pos + 1 + tam_campo > len(c):
+            return None
+        i, n = c[pos], int.from_bytes(c[pos + 1:pos + 1 + tam_campo], 'little')
+        pos += 1 + tam_campo
+        if i > 12 or i in campos or pos + n > len(c) or (maior == 4 and i == 11 and n < 20):
+            return None
+        if i in obrigatorios and n not in obrigatorios[i]:
+            return None
+        campos[i] = n
+        pos += n
+        if i == 0:
+            break
+    if any(i not in campos for i in obrigatorios if i != 3) or (maior == 4 and 11 not in campos):
+        return None
+    if maior == 3:
+        # corpo cifrado em blocos de 16 bytes: os primeiros 32 são a verificação da chave, cifrada (nunca zeros)
+        if not any(j.ler(off + pos, 32)) or len(j.ler(off + pos, 32)) < 32:
+            return None
+        z = _ate_zeros(j, off + pos + 32, off + limite)
+        return res(pos + (z - off - pos) // 16 * 16, 'parcial', 40 if z < off + limite else 20)
+    hashes = j.ler(off + pos, 64)
+    if len(hashes) < 64 or hashlib.sha256(c[:pos]).digest() != hashes[:32]:
+        return None
+    p, dados = pos + 64, 0
+    while True:
+        b = j.ler(off + p, 36)
+        if len(b) < 36 or not any(b[:32]):                  # o HMAC de um bloco de verdade nunca é zero
+            break
+        n = u32(b, 32)
+        if n == 0:
+            return res(p + 36, 'bom', 100) if dados else None
+        if n > 1 << 26 or p + 36 + n > limite:
+            break
+        p += 36 + n
+        dados += 1
+    return res(p, 'parcial', 40) if dados else None
+
+
+@validador('kdb')
+def kdb(j, off, limite, a):
+    h = j.ler(off, 124)
+    if len(h) < 124 or h[:8] != _KDB_ASSINATURA:
+        return None
+    flags, versao = u32(h, 8), u32(h, 12)
+    grupos, entradas, voltas = u32(h, 48), u32(h, 52), u32(h, 120)
+    if flags & ~0x0F or not flags & 0x0A or versao & 0xFFFFFF00 != 0x00030000:
+        return None                                         # algoritmo (AES ou Twofish) e versão 3.x do KeePass 1.x
+    if not 1 <= grupos <= 100000 or entradas > 10000000 or not 1 <= voltas < 1 << 31:
+        return None
+    if len(j.ler(off + 124, 32)) < 32 or not any(j.ler(off + 124, 32)):
+        return None
+    z = _ate_zeros(j, off + 156, off + limite)
+    return res(124 + (z - off - 124) // 16 * 16, 'parcial', 40 if z < off + limite else 20)

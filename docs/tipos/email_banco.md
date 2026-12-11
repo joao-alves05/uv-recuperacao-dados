@@ -22,3 +22,5 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | DBF | dbf | banco | FB | 0 |  | 2147483648 | dbf |  |
 | MDB | mdb | banco | 5374616E64617264204A657420444200 | 4 |  | 2147483648 | mdb | Access Jet 3/4 (Standard Jet DB): sem tamanho no cabeçalho; o fim é a primeira página (2048/4096) sem tipo 1 a 5 e byte 01 |
 | ACCDB | accdb | banco | 5374616E646172642041434520444200 | 4 |  | 2147483648 | mdb | Access 2007 em diante (Standard ACE DB): mesmo método do MDB; banco criptografado não é achado |
+| KDBX | kdbx | banco | 03D9A29A67FB4BB5 | 0 |  | 268435456 | kdbx | KeePass 2.x: cabeçalho com SHA-256 conferido; KDBX 4 vai pelos blocos até o de tamanho 0 (bom); KDBX 3, cifrado sem tamanho, vai até os zeros (parcial) |
+| KDB | kdb | banco | 03D9A29A65FB4BB5 | 0 |  | 268435456 | kdb | KeePass 1.x: cabeçalho de 124 bytes conferido; corpo cifrado sem tamanho, vai até os zeros (parcial, pontuação baixa) |
