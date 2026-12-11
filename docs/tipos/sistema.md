@@ -2,4 +2,6 @@
 
 Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinaturas/sistema.json`. Não edite à mão.
 
-Nenhum tipo ainda.
+| Tipo | Extensão | Grupo | Cabeçalho (hex) | Offset | Rodapé (hex) | Tamanho máx. (bytes) | Validador | Nota |
+|---|---|---|---|---|---|---|---|---|
+| PFX | pfx | documento | 3082 | 0 |  | 16777216 | pfx | PFX/P12 (certificado A1): DER 3082, versao 3, authSafe com OID pkcs7-data e MacData que fecha o tamanho; tamanho = 4 + comprimento |

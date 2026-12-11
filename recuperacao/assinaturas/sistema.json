@@ -1,5 +1,6 @@
 {
   "versao": 1,
   "assinaturas": [
+    {"tipo": "PFX", "grupo": "documento", "extensao": "pfx", "cabecalho": "3082", "tamanho_max": 16777216, "validar": "pfx", "nota": "PFX/P12 (certificado A1): DER 3082, versao 3, authSafe com OID pkcs7-data e MacData que fecha o tamanho; tamanho = 4 + comprimento"}
   ]
 }
