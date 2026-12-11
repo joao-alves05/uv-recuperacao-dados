@@ -104,18 +104,29 @@ _ZIP_DESCOMP_BLOCO = 1 << 20            # o deflate sai em pedaços de 1 MiB (bo
 _ZIP_DESCOMP_MAX = 2 << 30              # teto de bytes DESCOMPACTADOS conferidos por ZIP; o que passa disso não é conferido
 
 
+_METODO_NOME = {12: 'bzip2', 14: 'lzma', 9: 'deflate64', 93: 'zstd', 95: 'xz', 98: 'ppmd'}
+
+
 def _zip_dados_ok(j, off, entradas):
     """Confere o CRC-32 de cada entrada (armazenada ou deflate) (dados que acabam em zeros antes do tamanho
-    declarado não batem). False = achou dano. Entrada cifrada, zip64 ou de outro método não é conferida; passado o teto, para."""
+    declarado não batem). Devolve (ok, nao_conferidas): `ok` False = achou dano; `nao_conferidas` é a lista dos motivos
+    das entradas com dados que NÃO foram conferidas (cifrada, zip64, método que não lemos, ou passou do teto), vazia
+    quando todas foram. Quem chama não pode tratar "não conferido" como "conferido"."""
     lido = lido_desc = 0
-    for lo, flags, metodo, crc, csize, usize in entradas:
+    puladas = []
+    for k, (lo, flags, metodo, crc, csize, usize) in enumerate(entradas):
+        if csize == 0 and usize == 0:
+            continue                                   # pasta ou arquivo vazio: não há dados a conferir
         if flags & 1 or metodo not in (0, 8) or 0xFFFFFFFF in (lo, csize, usize):
+            puladas.append('cifrada' if flags & 1 else 'zip64' if 0xFFFFFFFF in (lo, csize, usize)
+                           else _METODO_NOME.get(metodo, 'método %d' % metodo))
             continue
         if lido + csize > _ZIP_CONFERIR_MAX or lido_desc + usize > _ZIP_DESCOMP_MAX:
+            puladas += ['teto'] * sum(1 for e in entradas[k:] if not (e[4] == 0 and e[5] == 0))
             break
         h = j.ler(off + lo, 30)
         if len(h) < 30 or h[:4] != _PK_LOCAL:
-            return False
+            return False, puladas
         pos = off + lo + 30 + u16(h, 26) + u16(h, 28)
         fim_e = pos + csize
         d = zlib.decompressobj(-15) if metodo == 8 else None
@@ -123,7 +134,7 @@ def _zip_dados_ok(j, off, entradas):
         while pos < fim_e:
             c = j.ler(pos, min(_ZIP_BLOCO, fim_e - pos))
             if not c:
-                return False
+                return False, puladas
             pos += len(c)
             if d is None:
                 soma = zlib.crc32(c, soma)
@@ -133,23 +144,28 @@ def _zip_dados_ok(j, off, entradas):
                 try:
                     saida = d.decompress(c, _ZIP_DESCOMP_BLOCO)
                 except zlib.error:
-                    return False
+                    return False, puladas
                 soma = zlib.crc32(saida, soma)
                 total += len(saida)
                 if total > usize:                      # descomprime mais que o declarado: dano (ou bomba)
-                    return False
+                    return False, puladas
                 novo = d.unconsumed_tail
                 if d.eof or len(novo) >= len(c) and not saida:
                     break
                 c = novo
         if d is not None:
             if not d.eof:
-                return False
+                return False, puladas
         lido += csize
         lido_desc += usize
         if total != usize or soma != crc:
-            return False
-    return True
+            return False, puladas
+    return True, puladas
+
+
+def _nota_nao_conferido(puladas):
+    motivos = sorted(set(puladas))
+    return 'dados de %d entradas não conferidos (%s)' % (len(puladas), ', '.join(motivos))
 
 
 def _tipo_zip(j, off, nomes):
@@ -195,9 +211,15 @@ def zip_(j, off, limite, a):
     if achou is not None:
         total, nomes_cd, data, entradas = achou
         tipo, grupo = _tipo_zip(j, off, nomes_cd)
-        if not _zip_dados_ok(j, off, entradas):
+        ok, puladas = _zip_dados_ok(j, off, entradas)
+        if not ok:
             # a estrutura fecha, mas os dados de alguma entrada não batem com o CRC (resto zerado ou sobrescrito)
             return res(total - off, 'parcial', 45, tipo=tipo, extensao=tipo.lower(), grupo=grupo, data=data)
+        if puladas:
+            # estrutura fechada e o que deu para conferir bate, mas parte dos dados (bzip2, lzma, cifrada, teto...) não foi
+            # conferida: continua `bom`, com pontuação menor e a nota dizendo o que ficou sem conferir
+            return res(total - off, 'bom', 85, tipo=tipo, extensao=tipo.lower(), grupo=grupo, data=data,
+                       nota=_nota_nao_conferido(puladas))
         return res(total - off, 'bom', 100, tipo=tipo, extensao=tipo.lower(), grupo=grupo, data=data)
     if not nomes:
         return None
