@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP, ICO/CUR e DICOM."""
+"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP, ICO/CUR, DICOM e PSD/PSB."""
+import array
 import bisect
 import re
 import struct
+import sys
 import zlib
 
-from ._base import (res, u16, u32, ZEROS, _exif_data)
+from ._base import (res, u16, u32, u64, ZEROS, _exif_data)
 from ._registro import validador
 
 
@@ -558,3 +560,79 @@ def dicom(j, off, limite, a):
     if estado == 'corte':
         return res(min(pos, fim) - off, 'parcial', 50, **extra)
     return res(pos - off, 'parcial', 30, **extra)
+
+
+# --- PSD e PSB ------------------------------------------------------------------------------------------------------------
+_PSD_MODOS = frozenset([0, 1, 2, 3, 4, 7, 8, 9])
+
+
+@validador('psd')
+def psd(j, off, limite, a):
+    """Photoshop (versão 1) e documento grande (versão 2). Cabeçalho de 26 bytes, três seções com comprimento (cores,
+    recursos de imagem, camadas) e os dados da imagem: crus pelo tamanho, RLE pela tabela de contagens. Os recursos
+    precisam existir e começar em 8BIM (o Photoshop sempre grava): é o que separa um arquivo de um cabeçalho solto."""
+    h = j.ler(off, 26)
+    grande = a['tipo'] == 'PSB'
+    if len(h) < 26 or h[:4] != b'8BPS' or u16(h, 4, False) != (2 if grande else 1) or h[6:12] != bytes(6):
+        return None
+    canais, altura, largura = u16(h, 12, False), u32(h, 14, False), u32(h, 18, False)
+    prof, modo = u16(h, 22, False), u16(h, 24, False)
+    maximo = 300000 if grande else 30000
+    if not 1 <= canais <= 56 or not 1 <= altura <= maximo or not 1 <= largura <= maximo:
+        return None
+    if prof not in (1, 8, 16, 32) or modo not in _PSD_MODOS or (modo == 0 and prof != 1):
+        return None
+    if (modo == 3 and canais < 3) or (modo == 4 and canais < 4) or (modo in (0, 1, 2, 8) and canais < 1):
+        return None
+    fim = off + limite
+    extra = {'largura': largura, 'altura': altura}
+    pos = off + 26
+    n_cor = j.ler(pos, 4)
+    if len(n_cor) < 4:
+        return None
+    cor = u32(n_cor, 0, False)
+    if cor != (768 if modo == 2 else 0) and not (modo == 8 and cor <= 65536):
+        return None
+    pos += 4 + cor
+    n_rec = j.ler(pos, 4) if pos + 4 <= fim else b''
+    if len(n_rec) < 4:
+        return None                                              # nem o comprimento dos recursos cabe: não dá para conferir
+    rec = u32(n_rec, 0, False)
+    if rec < 12 or j.ler(pos + 4, 4) != b'8BIM':
+        return None
+    pos += 4 + rec
+    tam_camadas = 8 if grande else 4
+    n_cam = j.ler(pos, tam_camadas) if pos + tam_camadas <= fim else b''
+    if len(n_cam) < tam_camadas:
+        return res(limite, 'parcial', 50, **extra)
+    camadas = u64(n_cam, 0, False) if grande else u32(n_cam, 0, False)
+    pos += tam_camadas + camadas
+    comp = j.ler(pos, 2) if pos + 2 <= fim else b''
+    if len(comp) < 2:
+        return res(limite, 'parcial', 50, **extra)
+    comp = u16(comp, 0, False)
+    pos += 2
+    linha = (largura * prof + 7) // 8
+    if comp == 0:
+        pos += linha * altura * canais
+    elif comp == 1:
+        tam_conta = 4 if grande else 2
+        linhas = altura * canais
+        if pos + linhas * tam_conta > fim:
+            return res(limite, 'parcial', 50, **extra)
+        tabela = j.ler(pos, linhas * tam_conta)
+        if len(tabela) < linhas * tam_conta:
+            return res(limite, 'parcial', 50, **extra)
+        v = array.array('I' if grande else 'H')
+        v.frombytes(tabela)
+        if sys.byteorder == 'little':
+            v.byteswap()
+        if max(v) > 2 * linha + 16:                              # uma linha RLE não passa de ~2x a linha crua
+            return None
+        pos += len(tabela) + sum(v)
+    else:
+        # ZIP (2 e 3): o fim não se acha sem descomprimir; o cabeçalho e as seções estão certos, então sai parcial
+        return res(min(pos, fim) - off, 'parcial', 30, **extra)
+    if pos > fim:
+        return res(limite, 'parcial', 50, **extra)
+    return res(pos - off, 'bom', 100, **extra)

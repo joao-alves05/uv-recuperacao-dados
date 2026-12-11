@@ -12,3 +12,5 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | ICO | ico | foto | 00000100 | 0 |  | 33554432 | ico | Ícone; cabeçalho curto, então a estrutura é conferida inteira (contagem 1 a 64, primeira imagem após o diretório, cada imagem em PNG ou bitmap); o fim é o maior deslocamento + tamanho |
 | CUR | cur | foto | 00000200 | 0 |  | 33554432 | ico | Cursor; mesma estrutura do ícone, com o ponto quente no lugar de planos e bits |
 | DICOM | dcm | foto | 4449434D | 128 |  | 2147483648 | dicom | Exame médico; DICM depois de 128 bytes de preâmbulo; percorre os elementos pelo comprimento até o dado da imagem (ou o delimitador FFFE,E0DD); conjunto comprimido (deflate) não é reconhecido |
+| PSD | psd | foto | 3842505300010000 | 0 |  | 2147483648 | psd | Photoshop; 8BPS e versão 1; percorre as seções com comprimento e acha o fim pela imagem crua (largura x altura x canais x profundidade) ou pela tabela de contagens do RLE; ZIP sai parcial |
+| PSB | psb | foto | 3842505300020000 | 0 |  | 4294967296 | psd | Photoshop documento grande; mesma estrutura do PSD, com comprimentos de 8 bytes nas camadas e contagens de 4 bytes no RLE |

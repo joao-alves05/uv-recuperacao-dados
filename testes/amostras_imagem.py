@@ -116,3 +116,25 @@ def dicom(sintaxe='1.2.840.10008.1.2.1', pixels=4000, encapsulado=False, sequenc
     else:
         dados += _el(0x7FE0, 0x10, b'OW', aleatorio(pixels, 12), ex)
     return bytes(128) + b'DICM' + meta + dados
+
+
+# --- PSD e PSB -----------------------------------------------------------------------------------------------------
+def psd(grande=False, largura=40, altura=30, canais=3, prof=8, rle=False, camadas=300, modo=3):
+    """Photoshop: cabeçalho, seção de cores vazia, recursos (um bloco 8BIM), camadas e imagem crua ou RLE."""
+    cab = (b'8BPS' + struct.pack('>H', 2 if grande else 1) + bytes(6)
+           + struct.pack('>HIIHH', canais, altura, largura, prof, modo))
+    recurso = b'8BIM' + struct.pack('>H', 0x03ED) + bytes(2) + struct.pack('>I', 16) + aleatorio(16, 40)
+    secao_camadas = aleatorio(camadas, 41)
+    linha = (largura * prof + 7) // 8
+    if rle:
+        linhas = []
+        for k in range(altura * canais):
+            cru = aleatorio(linha, 50 + k)
+            # PackBits só com trechos literais: um byte de contagem (n-1) antes de cada pedaço de até 128 bytes
+            linhas.append(b''.join(bytes([min(128, len(cru) - i) - 1]) + cru[i:i + 128] for i in range(0, len(cru), 128)))
+        tabela = b''.join(struct.pack('>I' if grande else '>H', len(x)) for x in linhas)
+        imagem = struct.pack('>H', 1) + tabela + b''.join(linhas)
+    else:
+        imagem = struct.pack('>H', 0) + aleatorio(linha * altura * canais, 60)
+    return (cab + struct.pack('>I', 0) + struct.pack('>I', len(recurso)) + recurso
+            + struct.pack('>Q' if grande else '>I', len(secao_camadas)) + secao_camadas + imagem)
