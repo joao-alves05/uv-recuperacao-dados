@@ -144,3 +144,13 @@ def psd(grande=False, largura=40, altura=30, canais=3, prof=8, rle=False, camada
 def icns(elementos=((b'ic07', 1200), (b'ic08', 900), (b'is32', 300))):
     corpo = b''.join(tp + struct.pack('>I', 8 + n) + aleatorio(n, 70 + k) for k, (tp, n) in enumerate(elementos))
     return b'icns' + struct.pack('>I', 8 + len(corpo)) + corpo
+
+
+# --- SVG -----------------------------------------------------------------------------------------------------------
+def svg(formas=60, aninhado=False, quebras=False):
+    sep = '\n' if quebras else ' '
+    abre = '<svg' + sep + 'xmlns="http://www.w3.org/2000/svg"' + sep + 'width="64" height="64" viewBox="0 0 64 64">\n'
+    corpo = ''.join('<path d="M%d %d L%d %d" fill="#%06x"/>\n' % (k, k, k + 5, k * 2, k * 7919 % 0xFFFFFF) for k in range(formas))
+    if aninhado:
+        corpo += '<svg x="4" y="4" width="8" height="8"><rect width="8" height="8"/></svg>\n'
+    return (abre + corpo + '</svg>\n').encode()

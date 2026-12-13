@@ -11,6 +11,7 @@
     {"tipo": "DICOM", "grupo": "foto", "extensao": "dcm", "cabecalho": "4449434D", "cabecalho_offset": 128, "tamanho_max": 2147483648, "validar": "dicom", "nota": "Exame médico; DICM depois de 128 bytes de preâmbulo; percorre os elementos pelo comprimento até o dado da imagem (ou o delimitador FFFE,E0DD); conjunto comprimido (deflate) não é reconhecido"},
     {"tipo": "PSD", "grupo": "foto", "extensao": "psd", "cabecalho": "3842505300010000", "tamanho_max": 2147483648, "validar": "psd", "nota": "Photoshop; 8BPS e versão 1; percorre as seções com comprimento e acha o fim pela imagem crua (largura x altura x canais x profundidade) ou pela tabela de contagens do RLE; ZIP sai parcial"},
     {"tipo": "PSB", "grupo": "foto", "extensao": "psb", "cabecalho": "3842505300020000", "tamanho_max": 4294967296, "validar": "psd", "nota": "Photoshop documento grande; mesma estrutura do PSD, com comprimentos de 8 bytes nas camadas e contagens de 4 bytes no RLE"},
-    {"tipo": "ICNS", "grupo": "foto", "extensao": "icns", "cabecalho": "69636E73", "tamanho_max": 67108864, "validar": "icns", "nota": "Ícone do macOS; icns e tamanho total big-endian; confere os elementos encadeados até o fim"}
+    {"tipo": "ICNS", "grupo": "foto", "extensao": "icns", "cabecalho": "69636E73", "tamanho_max": 67108864, "validar": "icns", "nota": "Ícone do macOS; icns e tamanho total big-endian; confere os elementos encadeados até o fim"},
+    {"tipo": "SVG", "grupo": "foto", "extensao": "svg", "cabecalho": "3C737667", "rodape": "3C2F7376673E", "tamanho_max": 16777216, "validar": "svg", "nota": "Imagem vetorial em texto; <svg com o espaço de nomes do SVG nos primeiros 512 bytes; o fim é o </svg> que fecha o primeiro; sem ele, parcial; teto de 16 MiB"}
   ]
 }

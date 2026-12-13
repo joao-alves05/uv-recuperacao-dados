@@ -251,5 +251,27 @@ class TestIcns(Tipo, unittest.TestCase):
         self.assertEqual([x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'ICNS'], [])
 
 
+class TestSvg(Tipo, unittest.TestCase):
+    tipo, ext = 'SVG', 'svg'
+    cabecalho_lixo = 5
+
+    def amostras(self):
+        return [M.svg().rstrip(), M.svg(aninhado=True).rstrip(), M.svg(quebras=True).rstrip(), M.svg(formas=3).rstrip()]
+
+    def test_o_fim_e_o_svg_que_fecha_o_primeiro(self):
+        a = M.svg(aninhado=True).rstrip()
+        r = varrer(a + bytes([10]) + b'<svg xmlns="http://www.w3.org/2000/svg"></svg>' + lixo(2000))
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('bom', len(a)))
+
+    def test_sem_xmlns_nao_vira_achado(self):
+        a = M.svg().replace(b'xmlns="http://www.w3.org/2000/svg"', b'class="icone"')
+        self.assertEqual([x for x in varrer(a + lixo(2000)) if x['tipo'] == 'SVG'], [])
+
+    def test_byte_zero_antes_do_fim_corta_o_achado(self):
+        a = M.svg().rstrip()
+        r = varrer(a[:700] + bytes(2000))
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', 700))
+
+
 if __name__ == '__main__':
     unittest.main()

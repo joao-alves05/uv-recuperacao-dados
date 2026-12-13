@@ -15,3 +15,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | PSD | psd | foto | 3842505300010000 | 0 |  | 2147483648 | psd | Photoshop; 8BPS e versão 1; percorre as seções com comprimento e acha o fim pela imagem crua (largura x altura x canais x profundidade) ou pela tabela de contagens do RLE; ZIP sai parcial |
 | PSB | psb | foto | 3842505300020000 | 0 |  | 4294967296 | psd | Photoshop documento grande; mesma estrutura do PSD, com comprimentos de 8 bytes nas camadas e contagens de 4 bytes no RLE |
 | ICNS | icns | foto | 69636E73 | 0 |  | 67108864 | icns | Ícone do macOS; icns e tamanho total big-endian; confere os elementos encadeados até o fim |
+| SVG | svg | foto | 3C737667 | 0 | 3C2F7376673E | 16777216 | svg | Imagem vetorial em texto; <svg com o espaço de nomes do SVG nos primeiros 512 bytes; o fim é o </svg> que fecha o primeiro; sem ele, parcial; teto de 16 MiB |

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP, ICO/CUR, DICOM, PSD/PSB e ICNS."""
+"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP, ICO/CUR, DICOM, PSD/PSB, ICNS e SVG."""
 import array
 import bisect
 import re
@@ -677,3 +677,46 @@ def icns(j, off, limite, a):
     if fim_icns > fim:
         return res(limite, 'parcial', 50) if elementos else None       # cortado: o resto não está na mídia
     return res(total, 'bom', 100)
+
+
+# --- SVG ------------------------------------------------------------------------------------------------------------------
+_SVG_XMLNS = b'http://www.w3.org/2000/svg'
+_SVG_TAGS = re.compile(rb'<svg[\s>]|</svg\s*>')
+
+
+@validador('svg')
+def svg(j, off, limite, a):
+    """Imagem vetorial em texto: '<svg' com o espaço de nomes do SVG dentro do primeiro marcador (nos primeiros 512
+    bytes) e fim no '</svg>' que fecha o primeiro (conta os <svg> aninhados). Texto não tem bytes zero: um zero antes
+    do fim corta o achado. Sem '</svg>' sai parcial."""
+    ini = j.ler(off, 512)
+    if len(ini) < 20 or ini[:4] != b'<svg' or ini[4:5] not in (b' ', b'\t', b'\r', b'\n'):
+        return None
+    marcador = ini.find(b'>')
+    if marcador < 0 or _SVG_XMLNS not in ini[:marcador] or bytes(1) in ini[:marcador]:
+        return None
+    fim = off + limite
+    pos, profundidade, cauda = off + 4, 1, b''
+    processado = off + 4                                  # até onde as marcas já foram contadas
+    while pos < fim:
+        c = j.ler(pos, min(1 << 20, fim - pos))
+        if not c:
+            break
+        z = c.find(bytes(1))
+        texto = c if z < 0 else c[:z]
+        janela = cauda + texto
+        base = pos - len(cauda)
+        for m in _SVG_TAGS.finditer(janela):
+            if base + m.end() <= processado:
+                continue
+            profundidade += -1 if m.group().startswith(b'</') else 1
+            if profundidade == 0:
+                return res(base + m.end() - off, 'bom', 100)
+        processado = base + len(janela)
+        if z >= 0:
+            return res(pos + z - off, 'parcial', 30)      # o texto acaba num zero antes do </svg>
+        cauda = janela[-8:]
+        pos += len(c)
+        if len(c) < 1 << 20 and pos < fim:
+            break
+    return res(min(pos, fim) - off, 'parcial', 40)
