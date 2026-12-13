@@ -253,3 +253,79 @@ def kdb(j, off, limite, a):
         return None
     z = _ate_zeros(j, off + 156, off + limite)
     return res(124 + (z - off - 124) // 16 * 16, 'parcial', 40 if z < off + limite else 20)
+
+
+# --- texto em linhas (MBOX, VCF, ICS) -----------------------------------------------------------------------------------------
+_TEXTO = bytes([9, 12, 13]) + bytes(range(32, 127))
+_ALTOS = bytes(range(128, 256))
+
+
+def _linha_texto(linha):
+    """Linha de texto: sem NUL nem controle e com no máximo 10% de bytes acima de 0x7F."""
+    ruins = linha.translate(None, _TEXTO)
+    return not ruins or (len(ruins) * 10 <= len(linha) and not ruins.translate(None, _ALTOS))
+
+
+class _Linhas:
+    """As linhas de texto a partir de `off`, em ordem: (linha sem o \\r\\n, posição relativa logo depois dela).
+    Para na primeira linha que não é texto (NUL, binário, linha enorme): `motivo` = 'binario'; no fim da mídia ou do
+    limite: `motivo` = 'midia'. Se quem consome interrompe antes, `motivo` fica None."""
+
+    def __init__(self, j, off, limite, maxlinha=1 << 16):
+        self.j, self.off, self.limite, self.maxlinha, self.motivo = j, off, limite, maxlinha, None
+
+    def __iter__(self):
+        resto, lido, base = b'', 0, 0
+        while lido < self.limite:
+            c = self.j.ler(self.off + lido, min(1 << 20, self.limite - lido))
+            if not c:
+                break
+            lido += len(c)
+            *linhas, resto = (resto + c).split(b'\n')
+            for l in linhas:
+                if len(l) > self.maxlinha or not _linha_texto(l):
+                    self.motivo = 'binario'
+                    return
+                base += len(l) + 1
+                yield l.rstrip(b'\r'), base
+            if len(resto) > self.maxlinha:
+                self.motivo = 'binario'
+                return
+        if resto:                                           # última linha, sem quebra, no fim da mídia
+            if not _linha_texto(resto):
+                self.motivo = 'binario'
+                return
+            yield resto.rstrip(b'\r'), base + len(resto)
+        self.motivo = 'midia'
+
+
+# --- MBOX --------------------------------------------------------------------------------------------------------------------
+_MBOX_DE = re.compile(rb'From (?:[^\s@]+@[^\s@]+|MAILER-DAEMON) (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) '
+                      rb'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [ 0-3]\d [0-2]\d:[0-5]\d:[0-6]\d'
+                      rb'(?: [A-Z]{3,4}| [+-]\d{4})? \d{4}')
+_MBOX_CAMPO = re.compile(rb'[A-Za-z][A-Za-z0-9-]{1,40}:')
+
+
+@validador('mbox')
+def mbox(j, off, limite, a):
+    """Texto puro: o primeiro "From " precisa ser uma linha estrita seguida de um campo de cabeçalho. O fim é a última linha
+    de texto antes do primeiro trecho binário ou zerado; não há como saber se foi o fim de verdade: bom só com pontuação 60."""
+    linhas = _Linhas(j, off, limite)
+    fim, mensagens, depois_do_from = 0, 0, False
+    for i, (l, pos) in enumerate(linhas):
+        if i == 0:
+            if not _MBOX_DE.fullmatch(l):
+                return None
+            depois_do_from = True
+        elif depois_do_from:
+            depois_do_from = False
+            if _MBOX_CAMPO.match(l):
+                mensagens += 1
+            elif mensagens == 0:
+                return None                                 # "From " sem mensagem: texto qualquer
+        elif _MBOX_DE.fullmatch(l):
+            depois_do_from = True
+        fim = pos
+    if mensagens == 0:
+        return None
+    return res(fim, 'parcial', 50) if linhas.motivo == 'midia' else res(fim, 'bom', 60)

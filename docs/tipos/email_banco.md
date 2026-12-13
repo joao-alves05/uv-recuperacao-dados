@@ -24,3 +24,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | ACCDB | accdb | banco | 5374616E646172642041434520444200 | 4 |  | 2147483648 | mdb | Access 2007 em diante (Standard ACE DB): mesmo método do MDB; banco criptografado não é achado |
 | KDBX | kdbx | banco | 03D9A29A67FB4BB5 | 0 |  | 268435456 | kdbx | KeePass 2.x: cabeçalho com SHA-256 conferido; KDBX 4 vai pelos blocos até o de tamanho 0 (bom); KDBX 3, cifrado sem tamanho, vai até os zeros (parcial) |
 | KDB | kdb | banco | 03D9A29A65FB4BB5 | 0 |  | 268435456 | kdb | KeePass 1.x: cabeçalho de 124 bytes conferido; corpo cifrado sem tamanho, vai até os zeros (parcial, pontuação baixa) |
+| MBOX | mbox | documento | 46726F6D20 | 0 |  | 1073741824 | mbox | Caixa de e-mail em texto: linha From estrita + cabeçalho de mensagem; o fim é a última linha de texto antes do trecho binário ou zerado (bom no máximo 60) |
