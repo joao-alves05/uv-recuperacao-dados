@@ -265,5 +265,53 @@ class Kdbx3eKdb(unittest.TestCase):
                 self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
 
 
+class Mbox(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_tamanho_certo_e_pontuacao_ate_60(self):
+        for crlf in (False, True):
+            arq = E.mbox(crlf=crlf)
+            for depois in (bytes(9000), A.aleatorio(9000, 2)):
+                r = validar_com('mbox', 'MBOX', bytes(100) + arq + depois, 100)
+                self.assertEqual((r['estado'], r['tamanho']), ('bom', len(arq)), crlf)
+                self.assertLessEqual(r['pontuacao'], 60)
+
+    def test_cortado_e_parcial_ate_o_fim_do_trecho(self):
+        arq = E.mbox()
+        for corte in (len(arq) // 2, len(arq) - 7):
+            r = validar_com('mbox', 'MBOX', arq[:corte])
+            self.assertEqual((r['estado'], r['tamanho']), ('parcial', corte))
+
+    def test_trecho_binario_no_meio_encerra_o_arquivo_na_ultima_linha_boa(self):
+        arq = E.mbox()
+        corte = arq.index(b'\n', len(arq) // 2) + 1
+        r = validar_com('mbox', 'MBOX', arq[:corte] + A.aleatorio(2000, 4) + arq[corte:])
+        self.assertEqual((r['estado'], r['tamanho']), ('bom', corte))
+
+    def test_lixo_ou_zeros_depois_do_from_nao_viram_achado(self):
+        linha = E.mbox().split(b'\n')[0] + b'\n'
+        self.assertIsNone(validar_com('mbox', 'MBOX', b'From ' + A.aleatorio(9000, 3)))
+        self.assertIsNone(validar_com('mbox', 'MBOX', b'From ' + bytes(9000)))
+        self.assertIsNone(validar_com('mbox', 'MBOX', linha + A.aleatorio(9000, 5)))
+        self.assertIsNone(validar_com('mbox', 'MBOX', linha + bytes(9000)))
+
+    def test_linha_from_fora_do_formato_estrito_nao_vira_achado(self):
+        arq = E.mbox()
+        resto = arq[arq.index(b'\n'):]
+        for linha in (b'From the desk of the manager, hello', b'From fulano Mon Jan  1 10:00:00 2021',
+                      b'From ' + E._end('a').encode() + b' Xxx Jan  1 10:00:00 2021',
+                      b'From ' + E._end('a').encode() + b' Mon Jan  1 10:00 2021',
+                      b'From ' + E._end('a').encode() + b' Mon Jan  1 10:00:00'):
+            self.assertIsNone(validar_com('mbox', 'MBOX', linha + resto), linha)
+        self.assertIsNone(validar_com('mbox', 'MBOX', arq.split(b'\n')[0] + b'\n\nCorpo sem campo nenhum\n'))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        arq = E.mbox()
+        for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+            achados, img = varrido(arq, 'MBOX', modo, antes)
+            self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                             [('bom', len(arq), antes, 'documento', 'mbox')], modo)
+            a = achados[0]
+            self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+
 if __name__ == '__main__':
     unittest.main()

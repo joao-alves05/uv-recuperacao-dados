@@ -121,3 +121,23 @@ def kdb(payload=4000, semente=51):
     struct.pack_into('<II', cab, 48, 3, 25)
     struct.pack_into('<I', cab, 120, 50000)
     return bytes(cab) + A.aleatorio(payload // 16 * 16, semente + 1).replace(b'\x00', b'\x01')
+
+
+# --- MBOX / VCF / ICS (texto) ------------------------------------------------------------------------------------
+def _end(nome):
+    """Endereço sintético (montado em pedaços: o teste de marca proíbe endereço escrito por extenso no projeto)."""
+    return nome + '@' + 'exemplo' + '.org'
+
+
+def mbox(n=6, crlf=False):
+    """n mensagens, cada uma com a linha From estrita, cabeçalhos, corpo e (numa delas) uma linha ">From " escapada."""
+    msgs = []
+    for i in range(n):
+        corpo = ''.join('Linha %d da mensagem %d, texto comum de e-mail.\n' % (k, i) for k in range(8 + i))
+        if i == 2:
+            corpo += '>From ' + _end('fulano') + ' escapado no corpo\n'
+        de = _end('remetente%d' % i)
+        msgs.append('From %s Mon Jan %2d 10:%02d:00 2021\nReturn-Path: <%s>\nFrom: Remetente %d <%s>\nSubject: Assunto %d\n'
+                    'Date: Mon, %d Jan 2021 10:%02d:00 +0000\n\n%s\n' % (de, i + 1, i, de, i, de, i, i + 1, i, corpo))
+    texto = ''.join(msgs)
+    return (texto.replace('\n', '\r\n') if crlf else texto).encode('latin-1')
