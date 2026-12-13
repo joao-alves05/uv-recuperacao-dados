@@ -228,5 +228,28 @@ class TestPsb(Tipo, unittest.TestCase):
         self.assertEqual([x['tipo'] for x in varrer(M.psd() + bytes(500))], ['PSD'])
 
 
+class TestIcns(Tipo, unittest.TestCase):
+    tipo, ext = 'ICNS', 'icns'
+    cabecalho_lixo = 8                  # 'icns' e o tamanho: o primeiro elemento já seria lixo
+
+    def amostras(self):
+        return [M.icns(), M.icns(((b'ICN#', 256),)), M.icns(((b'ic07', 2000), (b'ic08', 10), (b'TOC ', 24)))]
+
+    def test_elemento_que_estoura_o_total_sai_parcial(self):
+        a = bytearray(M.icns())
+        a[12:16] = (10 ** 6).to_bytes(4, 'big')           # o primeiro elemento diz ter 1 MB
+        self.assertEqual([x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'ICNS'], [])
+        b = bytearray(M.icns())
+        i = 8 + 8 + 1200
+        b[i + 4:i + 8] = (10 ** 6).to_bytes(4, 'big')     # o segundo estoura: o primeiro vale
+        r = [x for x in varrer(bytes(b) + lixo(3000)) if x['tipo'] == 'ICNS']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', i))
+
+    def test_tipo_de_elemento_invalido_nao_passa(self):
+        a = bytearray(M.icns())
+        a[8:12] = bytes.fromhex('00010203')
+        self.assertEqual([x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'ICNS'], [])
+
+
 if __name__ == '__main__':
     unittest.main()

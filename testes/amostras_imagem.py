@@ -138,3 +138,9 @@ def psd(grande=False, largura=40, altura=30, canais=3, prof=8, rle=False, camada
         imagem = struct.pack('>H', 0) + aleatorio(linha * altura * canais, 60)
     return (cab + struct.pack('>I', 0) + struct.pack('>I', len(recurso)) + recurso
             + struct.pack('>Q' if grande else '>I', len(secao_camadas)) + secao_camadas + imagem)
+
+
+# --- ICNS ----------------------------------------------------------------------------------------------------------
+def icns(elementos=((b'ic07', 1200), (b'ic08', 900), (b'is32', 300))):
+    corpo = b''.join(tp + struct.pack('>I', 8 + n) + aleatorio(n, 70 + k) for k, (tp, n) in enumerate(elementos))
+    return b'icns' + struct.pack('>I', 8 + len(corpo)) + corpo

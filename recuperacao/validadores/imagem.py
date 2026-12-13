@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP, ICO/CUR, DICOM e PSD/PSB."""
+"""Validadores de imagem: JPG, PNG, GIF, BMP, WebP, ICO/CUR, DICOM, PSD/PSB e ICNS."""
 import array
 import bisect
 import re
@@ -636,3 +636,44 @@ def psd(j, off, limite, a):
     if pos > fim:
         return res(limite, 'parcial', 50, **extra)
     return res(pos - off, 'bom', 100, **extra)
+
+
+# --- ICNS -----------------------------------------------------------------------------------------------------------------
+_ICNS_TIPOS = frozenset(t.encode() for t in (
+    'ICON ICN# icm# icm4 icm8 ics# ics4 ics8 is32 s8mk icl4 icl8 il32 l8mk ich# ich4 ich8 ih32 h8mk it32 t8mk icp4 icp5 icp6 '
+    'ic04 ic05 ic07 ic08 ic09 ic10 ic11 ic12 ic13 ic14 icsb icsB sb24 SB24 icnV name info'.split() + ['TOC ']))
+
+@validador('icns')
+def icns(j, off, limite, a):
+    """Ícone do macOS: 'icns' + tamanho total (big-endian) e elementos (tipo de 4 caracteres + tamanho, que inclui o
+    próprio cabeçalho de 8 bytes) encadeados até o fim."""
+    h = j.ler(off, 16)
+    if len(h) < 16 or h[:4] != b'icns':
+        return None
+    total = u32(h, 4, False)
+    if total < 16 or total > a['tamanho_max']:
+        return None
+    fim_icns = off + total
+    fim = off + limite
+    pos, elementos, inteiro = off + 8, 0, True
+    while pos < fim_icns:
+        c = j.ler(pos, 8) if pos + 8 <= fim else b''
+        if len(c) < 8:
+            if fim_icns <= fim:
+                inteiro = False
+            break
+        n = u32(c, 4, False)
+        if not re.fullmatch(rb'[A-Za-z0-9# ]{4}', c[:4]) or n < 8 or pos + n > fim_icns:
+            if elementos == 0:
+                return None
+            inteiro = False
+            break
+        if elementos == 0 and c[:4] not in _ICNS_TIPOS:         # o primeiro elemento tem de ser um tipo conhecido
+            return None
+        pos += n
+        elementos += 1
+    if not inteiro:
+        return res(max(16, pos - off), 'parcial', 30)
+    if fim_icns > fim:
+        return res(limite, 'parcial', 50) if elementos else None       # cortado: o resto não está na mídia
+    return res(total, 'bom', 100)
