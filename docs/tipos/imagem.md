@@ -14,3 +14,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | DICOM | dcm | foto | 4449434D | 128 |  | 2147483648 | dicom | Exame médico; DICM depois de 128 bytes de preâmbulo; percorre os elementos pelo comprimento até o dado da imagem (ou o delimitador FFFE,E0DD); conjunto comprimido (deflate) não é reconhecido |
 | PSD | psd | foto | 3842505300010000 | 0 |  | 2147483648 | psd | Photoshop; 8BPS e versão 1; percorre as seções com comprimento e acha o fim pela imagem crua (largura x altura x canais x profundidade) ou pela tabela de contagens do RLE; ZIP sai parcial |
 | PSB | psb | foto | 3842505300020000 | 0 |  | 4294967296 | psd | Photoshop documento grande; mesma estrutura do PSD, com comprimentos de 8 bytes nas camadas e contagens de 4 bytes no RLE |
+| ICNS | icns | foto | 69636E73 | 0 |  | 67108864 | icns | Ícone do macOS; icns e tamanho total big-endian; confere os elementos encadeados até o fim |
