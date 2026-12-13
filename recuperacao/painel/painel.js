@@ -827,9 +827,10 @@
   let admin = null;                      // true | false | null (o serviço não disse)
 
   async function carregarFontes(forcar) {              // forcar: pede ao serviço para reler os discos
+    if (fontesAtualizando) return;                      // uma leitura por vez: pedidos em fila tomavam as conexões (11/11)
     const meu = ++seqFontes;
     fontesAtualizando = true;
-    if (!fontes) fontesEstado = 'carregando';
+    if (!fontes || fontesEstado === 'erro') fontesEstado = 'carregando';
     render();
     try {
       const s = await api('GET', '/api/saude').catch(() => null);
@@ -843,7 +844,8 @@
       fontesVer++;
     } catch (e) {
       if (meu !== seqFontes) return;
-      if (!fontes) { fontesEstado = 'erro'; fontesErro = e.message; }
+      // sem lista, ou o próprio usuário pediu para reler: a falha aparece (antes, "nenhum disco" escondia o erro)
+      if (!fontes || forcar) { fontesEstado = 'erro'; fontesErro = e.message; }
     } finally {
       if (meu === seqFontes) fontesAtualizando = false;
     }

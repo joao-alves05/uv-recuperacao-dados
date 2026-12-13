@@ -17,7 +17,7 @@ import subprocess
 from . import leitor
 
 TIPOS = ('hd', 'ssd', 'usb', 'cartao', 'optico', 'disquete', 'arquivo', 'desconhecido')
-LIMITE_SCRIPT_S = 20
+LIMITE_SCRIPT_S = 60     # num PC velho ou ocupado o PowerShell + CIM passou de 20 s (11/11): a lista saía vazia
 NO_WINDOW = 0x08000000
 # Tamanhos exatos de disquete (bytes): 1,44 MB, 720 KB, 1,2 MB, 360 KB, 320 KB, 180 KB, 160 KB
 TAMANHOS_DISQUETE = frozenset([1474560, 737280, 1228800, 368640, 327680, 184320, 163840])
@@ -241,12 +241,26 @@ def _limpar(f):
             'sistema_letra': _texto(f.get('sistema_letra')) if f.get('sistema') else ''}
 
 
-def listar(provedor=None):
-    """Lista as fontes. `provedor` (injetável nos testes) devolve a lista bruta; se falhar, a lista sai vazia."""
+class FalhaListagem(Exception):
+    """O sistema não respondeu à listagem. É diferente de "não há disco": o painel tem de dizer qual dos dois."""
+
+
+def _motivo_falha(e):
+    if isinstance(e, subprocess.TimeoutExpired):
+        return ('O Windows demorou demais para mostrar os discos (o computador pode estar ocupado). '
+                'Espere um pouco e toque em Tentar de novo.')
+    return 'Não consegui ler a lista de discos do sistema. Toque em Tentar de novo.'
+
+
+def listar(provedor=None, levantar=False):
+    """Lista as fontes. `provedor` (injetável nos testes) devolve a lista bruta. Se ele falhar, a lista sai vazia,
+    ou, com `levantar`, sai FalhaListagem com a frase para o painel (a rota usa assim: falha não vira "nenhum disco")."""
     try:
         bruto = (provedor or provedor_sistema)()
-    except Exception:
+    except Exception as e:
         logging.getLogger('recdados').exception('não consegui listar os discos')
+        if levantar:
+            raise FalhaListagem(_motivo_falha(e)) from e
         return []
     limpas = []
     for f in _lista(bruto):

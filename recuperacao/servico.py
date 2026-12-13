@@ -85,6 +85,7 @@ class Contexto:
         self.eh_windows = os.name == 'nt'
         self.provedor_fontes = provedor_fontes          # injetável nos testes; None = discos de verdade (só metadados)
         self._fontes_cache = None                       # (instante, lista): o PowerShell custa caro e o painel pergunta toda hora
+        self._fontes_falha = None                       # (instante, FalhaListagem) da última leitura que falhou
         self._trava_fontes = threading.Lock()
         self.parar = threading.Event()
         self.servidor = None
@@ -96,14 +97,32 @@ class Contexto:
         self._desligado = False
 
     def fontes(self, novo=False):
-        """Lista de fontes com validade de FONTES_TTL_S; `novo` força reler (botão Atualizar)."""
+        """Lista de fontes com validade de FONTES_TTL_S; `novo` força reler (botão Atualizar).
+
+        Uma leitura por vez, e quem chegou enquanto ela rodava leva o resultado dela (lista ou falha) em vez de
+        rodar outra: com o PowerShell lento, os pedidos em fila tomavam as conexões do navegador e o painel ficava
+        em "Conectando…" (11/11). A falha sai como fontes.FalhaListagem e não fica guardada como lista vazia."""
+        pedido = self.relogio()
         with self._trava_fontes:
-            agora = self.relogio()
-            if not novo and self._fontes_cache and agora - self._fontes_cache[0] < FONTES_TTL_S:
-                return self._fontes_cache[1]
-            lista = fontes.listar(self.provedor_fontes)
-            self._fontes_cache = (agora, lista)
+            cache, falha = self._fontes_cache, self._fontes_falha
+            if falha and falha[0] > pedido:
+                raise fontes.FalhaListagem(str(falha[1]))
+            if cache and (cache[0] > pedido or (not novo and self.relogio() - cache[0] < FONTES_TTL_S)):
+                return cache[1]
+            try:
+                lista = fontes.listar(self.provedor_fontes, levantar=True)
+            except fontes.FalhaListagem as e:
+                self._fontes_falha = (self.relogio(), e)
+                raise
+            self._fontes_cache, self._fontes_falha = (self.relogio(), lista), None
             return lista
+
+    def aquecer_fontes(self):
+        """Lê os discos assim que o serviço sobe: o painel, que abre logo depois, pega a mesma leitura."""
+        try:
+            self.fontes()
+        except fontes.FalhaListagem:
+            pass
 
     def _limpar(self, tabela, agora, limite):
         for k in [k for k, fim in tabela.items() if fim <= agora]:
@@ -277,7 +296,10 @@ def criar_app(ctx=None):
 
     @app.get('/api/fontes')
     def listar_fontes():
-        return jsonify(ctx.fontes(novo=request.args.get('novo') == '1'))
+        try:
+            return jsonify(ctx.fontes(novo=request.args.get('novo') == '1'))
+        except fontes.FalhaListagem as e:
+            return _erro(str(e), 503)
 
     @app.post('/api/elevar')
     def elevar():
@@ -480,6 +502,7 @@ def principal():
               % ctx.porta, file=sys.stderr)
         return 1
     ctx.iniciar()
+    threading.Thread(target=ctx.aquecer_fontes, name='aquecer-fontes', daemon=True).start()
 
     def sinal(*_):
         threading.Thread(target=ctx.desligar, daemon=True).start()
