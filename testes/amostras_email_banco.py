@@ -141,3 +141,11 @@ def mbox(n=6, crlf=False):
                     'Date: Mon, %d Jan 2021 10:%02d:00 +0000\n\n%s\n' % (de, i + 1, i, de, i, de, i, i + 1, i, corpo))
     texto = ''.join(msgs)
     return (texto.replace('\n', '\r\n') if crlf else texto).encode('latin-1')
+
+
+def vcf(n=5, versao='3.0', crlf=True):
+    """n cartões vCard em cadeia."""
+    cartoes = ''.join('BEGIN:VCARD\nVERSION:%s\nN:Silva;Pessoa%d;;;\nFN:Pessoa%d Silva\nTEL;TYPE=CELL:+55 51 99999-%04d\n'
+                      'EMAIL:%s\nNOTE:linha dobrada\n  continuacao\nEND:VCARD\n' % (versao, i, i, i, _end('pessoa%d' % i))
+                      for i in range(n))
+    return (cartoes.replace('\n', '\r\n') if crlf else cartoes).encode('latin-1')

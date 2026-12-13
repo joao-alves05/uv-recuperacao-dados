@@ -313,5 +313,39 @@ class Mbox(unittest.TestCase):
             self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
 
 
+class Vcf(unittest.TestCase):
+    def test_cadeia_inteira_e_bom_ate_o_ultimo_end_vcard(self):
+        for versao, crlf in (('3.0', True), ('2.1', False), ('4.0', True)):
+            arq = E.vcf(versao=versao, crlf=crlf)
+            for depois in (bytes(9000), A.aleatorio(9000, 2), b'texto qualquer depois\r\n'):
+                r = validar_com('vcf', 'VCF', bytes(100) + arq + depois, 100)
+                self.assertEqual((r['estado'], r['tamanho']), ('bom', len(arq)), (versao, depois[:6]))
+
+    def test_cortado_e_parcial_ate_o_ultimo_cartao_inteiro(self):
+        arq = E.vcf()
+        um = len(arq) // 5
+        r = validar_com('vcf', 'VCF', arq[:3 * um + 40])
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', 3 * um))
+        self.assertIsNone(validar_com('vcf', 'VCF', arq[:um - 10]))        # nem o primeiro cartão fechou
+
+    def test_cartao_sem_versao_ou_sem_nome_nao_conta(self):
+        arq = E.vcf(n=2, crlf=False)
+        self.assertIsNone(validar_com('vcf', 'VCF', arq.replace(b'VERSION:3.0', b'VERSAO:3.0') + bytes(900)))
+        self.assertIsNone(validar_com('vcf', 'VCF', arq.replace(b'N:Silva', b'X:Silva').replace(b'FN:', b'XX:') + bytes(900)))
+
+    def test_lixo_ou_zeros_depois_do_begin_nao_viram_achado(self):
+        for resto in (A.aleatorio(9000, 3), bytes(9000), b'\nVERSION:3.0\n' + A.aleatorio(9000, 4)):
+            self.assertIsNone(validar_com('vcf', 'VCF', b'BEGIN:VCARD' + resto))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        arq = E.vcf()
+        for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+            achados, img = varrido(arq, 'VCF', modo, antes)
+            self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                             [('bom', len(arq), antes, 'documento', 'vcf')], modo)
+            a = achados[0]
+            self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+
 if __name__ == '__main__':
     unittest.main()
