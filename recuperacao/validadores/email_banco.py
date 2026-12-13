@@ -329,3 +329,44 @@ def mbox(j, off, limite, a):
     if mensagens == 0:
         return None
     return res(fim, 'parcial', 50) if linhas.motivo == 'midia' else res(fim, 'bom', 60)
+
+
+# --- VCF (vCard) -------------------------------------------------------------------------------------------------------------
+_VCF_NOME = re.compile(rb'(?:FN|N)[:;]', re.I)
+
+
+@validador('vcf')
+def vcf(j, off, limite, a):
+    """Cadeia de cartões: BEGIN:VCARD, VERSION logo em seguida (2.1, 3.0 ou 4.0), um nome (N ou FN) e END:VCARD. O fim é o
+    último END:VCARD da cadeia. A cadeia quebra em qualquer linha que não seja de cartão (texto qualquer, binário, zeros)."""
+    linhas = _Linhas(j, off, limite, 1 << 22)
+    dentro, cartoes, fim, quebrou, passo, nome = False, 0, 0, False, 0, False
+    for l, pos in linhas:
+        if not dentro:
+            if not l.strip():
+                continue
+            if l != b'BEGIN:VCARD':
+                quebrou = True
+                break
+            dentro, passo, nome = True, 0, False
+            continue
+        passo += 1
+        if passo == 1:                                      # a primeira linha de dentro do cartão é a VERSION
+            if l not in (b'VERSION:2.1', b'VERSION:3.0', b'VERSION:4.0'):
+                quebrou = True
+                break
+        elif l == b'END:VCARD':
+            if not nome:
+                quebrou = True
+                break
+            cartoes, fim, dentro = cartoes + 1, pos, False
+        elif l.startswith(b'BEGIN:'):                       # cartão dentro de cartão: não é vCard de arquivo
+            quebrou = True
+            break
+        elif _VCF_NOME.match(l):
+            nome = True
+    if cartoes == 0:
+        return None
+    if not dentro and (quebrou or linhas.motivo == 'binario'):
+        return res(fim, 'bom', 80)
+    return res(fim, 'parcial', 50 if linhas.motivo == 'midia' else 40)
