@@ -3,6 +3,8 @@
 import inspect
 import json
 import os
+import subprocess
+import threading
 import unittest
 from unittest import mock
 
@@ -187,12 +189,88 @@ class TestRota(auxiliar.CasoComPasta):
         c.get('/api/fontes', base_url=base, headers=h)
         self.assertEqual(len(chamadas), 3)
 
-    def test_provedor_quebrado_responde_lista_vazia(self):
+    def test_provedor_quebrado_responde_503_e_nao_lista_vazia(self):
+        """11/11: o PowerShell estourou o prazo e o painel disse "Não encontramos nenhum disco". Falha não é lista vazia."""
         def ruim():
             raise OSError('sem acesso')
         ctx, c, base = self.cliente(ruim)
         r = c.get('/api/fontes', base_url=base, headers={'X-RecDados-Token': ctx.token})
-        self.assertEqual((r.status_code, r.get_json()), (200, []))
+        self.assertEqual(r.status_code, 503)
+        self.assertIn('Tentar de novo', r.get_json()['erro'])
+
+    def test_prazo_estourado_diz_que_o_windows_demorou(self):
+        def lento():
+            raise subprocess.TimeoutExpired('powershell', fontes.LIMITE_SCRIPT_S)
+        ctx, c, base = self.cliente(lento)
+        r = c.get('/api/fontes', base_url=base, headers={'X-RecDados-Token': ctx.token})
+        self.assertEqual(r.status_code, 503)
+        self.assertIn('demorou demais', r.get_json()['erro'])
+        self.assertGreaterEqual(fontes.LIMITE_SCRIPT_S, 60)
+
+    def test_falha_nao_fica_guardada(self):
+        estado = {'falhar': True, 'n': 0}
+
+        def provedor():
+            estado['n'] += 1
+            if estado['falhar']:
+                raise OSError('ocupado')
+            return fontes.montar_windows(BRUTO_WINDOWS)
+        ctx, c, base = self.cliente(provedor)
+        t = {'v': 100.0}
+        ctx.relogio = lambda: t['v']
+        h = {'X-RecDados-Token': ctx.token}
+        self.assertEqual(c.get('/api/fontes', base_url=base, headers=h).status_code, 503)
+        estado['falhar'] = False
+        t['v'] += 0.5                     # bem dentro do TTL: mesmo assim relê, porque a última leitura falhou
+        r = c.get('/api/fontes', base_url=base, headers=h)
+        self.assertEqual((r.status_code, len(r.get_json()), estado['n']), (200, 5, 2))
+
+    def test_pedidos_que_chegam_durante_a_leitura_levam_o_mesmo_resultado(self):
+        """Com o Windows lento, cada Atualizar rodava outra leitura em fila; os pedidos presos tomavam as 6 conexões
+        do navegador e o painel ficava em "Conectando…". Agora quem chega no meio espera a leitura em curso."""
+        comecou, soltar, chamadas = threading.Event(), threading.Event(), []
+
+        def provedor():
+            chamadas.append(1)
+            comecou.set()
+            soltar.wait(5)
+            return fontes.montar_windows(BRUTO_WINDOWS)
+        ctx, _, _ = self.cliente(provedor)
+        relogio = iter(range(1, 1000))
+        ctx.relogio = lambda: float(next(relogio))
+        resultados = []
+        primeiro = threading.Thread(target=lambda: resultados.append(ctx.fontes(novo=True)))
+        primeiro.start()
+        self.assertTrue(comecou.wait(5))
+        outros = [threading.Thread(target=lambda: resultados.append(ctx.fontes(novo=True))) for _ in range(3)]
+        for t in outros:
+            t.start()
+        soltar.set()
+        for t in [primeiro] + outros:
+            t.join(5)
+        self.assertEqual(len(chamadas), 1)
+        self.assertEqual([len(r) for r in resultados], [5, 5, 5, 5])
+
+    def test_aquecer_le_os_discos_e_nao_levanta(self):
+        chamadas = []
+        ctx, _, _ = self.cliente(lambda: chamadas.append(1) or fontes.montar_windows(BRUTO_WINDOWS))
+        ctx.aquecer_fontes()
+        self.assertEqual(len(chamadas), 1)
+
+        def ruim():
+            raise OSError('x')
+        ctx2, _, _ = self.cliente(ruim)
+        ctx2.aquecer_fontes()                 # não levanta
+
+
+class TestListarLevantar(unittest.TestCase):
+    def test_levantar_traz_a_frase_e_o_padrao_continua_vazio(self):
+        def ruim():
+            raise subprocess.TimeoutExpired('powershell', 60)
+        self.assertEqual(fontes.listar(ruim), [])
+        with self.assertRaises(fontes.FalhaListagem) as c:
+            fontes.listar(ruim, levantar=True)
+        self.assertIn('demorou demais', str(c.exception))
 
 
 if __name__ == '__main__':
