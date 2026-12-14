@@ -159,3 +159,46 @@ def pe(j, off, limite, a):
     if fim > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(fim, 'bom', 70, **extra)
+
+
+# --- TTF / OTF -------------------------------------------------------------------------------------------------------
+@validador('fonte')
+def fonte(j, off, limite, a):
+    """TrueType (00010000, true) e OpenType-CFF (OTTO): diretório de tabelas (numTables de 1 a 60, searchRange,
+    entrySelector e rangeShift coerentes, tags ASCII em ordem). O fim é o maior offset + length das tabelas, alinhado a
+    4; a tabela head tem de existir e, se estiver na mídia, ter o número mágico 5F0F3CF5."""
+    d = j.ler(off, 12)
+    if len(d) < 12 or d[:4] not in (b'\0\1\0\0', b'true', b'OTTO'):
+        return None
+    n = u16(d, 4, False)
+    if not 1 <= n <= 60:
+        return None
+    sel = n.bit_length() - 1
+    if u16(d, 8, False) != sel or u16(d, 6, False) != 16 << sel or u16(d, 10, False) != n * 16 - (16 << sel):
+        return None
+    t = j.ler(off + 12, n * 16)
+    if len(t) < n * 16:
+        return None
+    fim, cab, anterior = 12 + n * 16, None, b''
+    for k in range(n):
+        e = t[k * 16:k * 16 + 16]
+        tag, o, ln = e[:4], u32(e, 8, False), u32(e, 12, False)
+        if not re.fullmatch(rb'[\x20-\x7e]{4}', tag) or tag < anterior or o < 12 + n * 16 or ln > a['tamanho_max'] \
+                or o + ln > a['tamanho_max']:
+            return None
+        anterior = tag
+        fim = max(fim, o + ln)
+        if tag == b'head':
+            cab = o
+    if cab is None:
+        return None
+    if cab + 16 <= limite and u32(j.ler(off + cab + 12, 4), 0, False) != 0x5F0F3CF5:
+        return None
+    alinhado = (fim + 3) & ~3
+    cff = d[:4] == b'OTTO'
+    extra = {'tipo': 'OTF' if cff else 'TTF', 'extensao': 'otf' if cff else 'ttf', 'grupo': 'outro'}
+    if alinhado <= limite:
+        return res(alinhado, 'bom', 100, **extra)
+    if fim <= limite:
+        return res(fim, 'bom', 90, **extra)
+    return res(limite, 'parcial', 40, **extra)

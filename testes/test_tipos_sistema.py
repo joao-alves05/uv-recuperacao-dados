@@ -155,5 +155,24 @@ class TestPe(Tipo, unittest.TestCase):
         self.assertEqual(so(('EXE', 'DLL', 'SYS'), bytes(a) + lixo(3000)), [])
 
 
+class TestFonte(Tipo, unittest.TestCase):
+    cabecalho_lixo = 28
+
+    def amostras(self):
+        return [(M.fonte(), 'TTF', 'ttf', 'outro'), (M.fonte(cff=True), 'OTF', 'otf', 'outro'),
+                (M.fonte(semente=9), 'TTF', 'ttf', 'outro')]
+
+    def test_search_range_errado_nao_passa(self):
+        a = bytearray(M.fonte())
+        a[6] ^= 0x10
+        self.assertEqual(so(('TTF', 'OTF'), bytes(a) + lixo(3000)), [])
+
+    def test_head_sem_o_numero_magico_nao_passa(self):
+        a = bytearray(M.fonte())
+        i = a.index(bytes.fromhex('5F0F3CF5'))
+        a[i] ^= 0xFF
+        self.assertEqual(so(('TTF', 'OTF'), bytes(a) + lixo(3000)), [])
+
+
 if __name__ == '__main__':
     unittest.main()
