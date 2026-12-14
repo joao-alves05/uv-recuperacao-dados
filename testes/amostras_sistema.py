@@ -57,3 +57,20 @@ def pe(mais=False, dll=False, sys=False, cert=0):
     cab = (dos + b'PE\0\0' + coff + bytes(opt) + secoes)
     cab += bytes(0x200 - len(cab))
     return cab + aleatorio(0x200, 11) + aleatorio(0x200, 12) + (aleatorio(cert, 13) if cert else b'')
+
+
+# --- TTF / OTF -------------------------------------------------------------------------------------------------------
+def fonte(cff=False, semente=1):
+    head = bytearray(54)
+    struct.pack_into('>I', head, 12, 0x5F0F3CF5)
+    tabelas = {b'head': bytes(head), b'maxp': aleatorio(32, semente), b'cmap': aleatorio(70, semente + 1),
+               b'name': aleatorio(123, semente + 2), (b'CFF ' if cff else b'glyf'): aleatorio(500, semente + 3)}
+    n = len(tabelas)
+    sel = n.bit_length() - 1
+    cab = (b'OTTO' if cff else b'\0\1\0\0') + struct.pack('>HHHH', n, 16 << sel, sel, n * 16 - (16 << sel))
+    pos, dir_, corpo = 12 + n * 16, b'', b''
+    for tag in sorted(tabelas):
+        t = tabelas[tag]
+        dir_ += tag + struct.pack('>III', 0, pos + len(corpo), len(t))
+        corpo += t + bytes(-len(t) % 4)
+    return cab + dir_ + corpo

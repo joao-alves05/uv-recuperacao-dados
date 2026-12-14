@@ -3,6 +3,9 @@
   "assinaturas": [
     {"tipo": "PFX", "grupo": "documento", "extensao": "pfx", "cabecalho": "3082", "tamanho_max": 16777216, "validar": "pfx", "nota": "PFX/P12 (certificado A1): DER 3082, versao 3, authSafe com OID pkcs7-data e MacData que fecha o tamanho; tamanho = 4 + comprimento"},
     {"tipo": "CRT", "grupo": "documento", "extensao": "crt", "cabecalho": "2D2D2D2D2D424547494E20", "tamanho_max": 4194304, "validar": "pem", "nota": "PEM: -----BEGIN rotulo----- ate -----END mesmo rotulo-----; CERTIFICATE sai CRT, chave privada sai KEY, o resto PEM"},
-    {"tipo": "EXE", "grupo": "outro", "extensao": "exe", "cabecalho": "4D5A", "tamanho_max": 536870912, "validar": "pe", "nota": "PE (EXE, DLL, SYS): maior PointerToRawData + SizeOfRawData mais a tabela de certificados; pontuacao ate 70 porque o overlay de instalador, anexado depois das secoes, fica de fora"}
+    {"tipo": "EXE", "grupo": "outro", "extensao": "exe", "cabecalho": "4D5A", "tamanho_max": 536870912, "validar": "pe", "nota": "PE (EXE, DLL, SYS): maior PointerToRawData + SizeOfRawData mais a tabela de certificados; pontuacao ate 70 porque o overlay de instalador, anexado depois das secoes, fica de fora"},
+    {"tipo": "TTF", "grupo": "outro", "extensao": "ttf", "cabecalho": "00010000", "tamanho_max": 67108864, "validar": "fonte", "nota": "TrueType: diretorio de tabelas coerente e head com numero magico; fim = maior offset + length alinhado a 4"},
+    {"tipo": "TTF", "grupo": "outro", "extensao": "ttf", "cabecalho": "74727565", "tamanho_max": 67108864, "validar": "fonte", "nota": "TrueType da Apple (true)"},
+    {"tipo": "OTF", "grupo": "outro", "extensao": "otf", "cabecalho": "4F54544F", "tamanho_max": 67108864, "validar": "fonte", "nota": "OpenType com CFF (OTTO)"}
   ]
 }
