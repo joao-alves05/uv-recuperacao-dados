@@ -271,8 +271,15 @@ class _Linhas:
     Para na primeira linha que não é texto (NUL, binário, linha enorme): `motivo` = 'binario'; no fim da mídia ou do
     limite: `motivo` = 'midia'. Se quem consome interrompe antes, `motivo` fica None."""
 
-    def __init__(self, j, off, limite, maxlinha=1 << 16):
-        self.j, self.off, self.limite, self.maxlinha, self.motivo = j, off, limite, maxlinha, None
+    def __init__(self, j, off, limite, maxlinha=1 << 16, rodape=None):
+        """`rodape`: linha final de um formato (sem quebra no fim do arquivo): vale mesmo se vier colada em binário."""
+        self.j, self.off, self.limite, self.maxlinha, self.rodape, self.motivo = j, off, limite, maxlinha, rodape, None
+
+    def _ruim(self, linha, base):
+        """Linha rejeitada: para; se ela começa pelo rodapé, entrega só o rodapé."""
+        self.motivo = 'binario'
+        if self.rodape and linha[:len(self.rodape)] == self.rodape:
+            yield self.rodape, base + len(self.rodape)
 
     def __iter__(self):
         resto, lido, base = b'', 0, 0
@@ -284,16 +291,16 @@ class _Linhas:
             *linhas, resto = (resto + c).split(b'\n')
             for l in linhas:
                 if len(l) > self.maxlinha or not _linha_texto(l):
-                    self.motivo = 'binario'
+                    yield from self._ruim(l, base)
                     return
                 base += len(l) + 1
                 yield l.rstrip(b'\r'), base
             if len(resto) > self.maxlinha:
-                self.motivo = 'binario'
+                yield from self._ruim(resto, base)
                 return
         if resto:                                           # última linha, sem quebra, no fim da mídia
             if not _linha_texto(resto):
-                self.motivo = 'binario'
+                yield from self._ruim(resto, base)
                 return
             yield resto.rstrip(b'\r'), base + len(resto)
         self.motivo = 'midia'
@@ -370,3 +377,38 @@ def vcf(j, off, limite, a):
     if not dentro and (quebrou or linhas.motivo == 'binario'):
         return res(fim, 'bom', 80)
     return res(fim, 'parcial', 50 if linhas.motivo == 'midia' else 40)
+
+
+# --- ICS (iCalendar) -------------------------------------------------------------------------------------------------------------
+_ICS_PROP = re.compile(rb'[A-Za-z][A-Za-z0-9-]*[:;]')
+_ICS_COMP = re.compile(rb'[A-Z][A-Z0-9-]{1,30}')
+
+
+@validador('ics')
+def ics(j, off, limite, a):
+    """BEGIN:VCALENDAR, uma propriedade na linha seguinte, componentes BEGIN/END bem aninhados, VERSION:2.0 (ou 1.0) e o
+    rodapé END:VCALENDAR (bom, fim exato). Sem rodapé: parcial até o último componente fechado."""
+    linhas = _Linhas(j, off, limite, 1 << 22, rodape=b'END:VCALENDAR')
+    pilha, fim, versao = [], 0, False
+    for i, (l, pos) in enumerate(linhas):
+        if i == 0:
+            if l != b'BEGIN:VCALENDAR':
+                return None
+            pilha.append(b'VCALENDAR')
+        elif i == 1 and not _ICS_PROP.match(l):
+            return None
+        elif l.startswith(b'BEGIN:'):
+            if not _ICS_COMP.fullmatch(l[6:]) or len(pilha) >= 6:
+                break
+            pilha.append(l[6:])
+        elif l.startswith(b'END:'):
+            if l[4:] != pilha[-1]:
+                break                                       # fecha o que não abriu
+            pilha.pop()
+            if not pilha:
+                return res(pos, 'bom', 100) if versao else None
+            if len(pilha) == 1:
+                fim = pos
+        elif len(pilha) == 1 and l in (b'VERSION:2.0', b'VERSION:1.0'):
+            versao = True
+    return res(fim, 'parcial', 40) if fim and versao else None

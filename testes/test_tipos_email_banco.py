@@ -347,5 +347,45 @@ class Vcf(unittest.TestCase):
             self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
 
 
+class Ics(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_tamanho_certo(self):
+        for crlf, final in ((True, True), (False, True), (True, False)):
+            arq = E.ics(crlf=crlf, quebra_final=final)
+            # sem quebra final, texto colado no rodapé não dá para separar (só zeros ou binário depois)
+            for depois in (bytes(9000), A.aleatorio(9000, 2)) + ((b'mais texto\r\n',) if final else ()):
+                r = validar_com('ics', 'ICS', bytes(100) + arq + depois, 100)
+                self.assertEqual((r['estado'], r['tamanho'], r['pontuacao']), ('bom', len(arq), 100), (crlf, final))
+
+    def test_sem_o_rodape_e_parcial_ate_o_ultimo_componente_fechado(self):
+        arq = E.ics(crlf=False)
+        fim_3o = arq.index(b'UID:evento3')
+        ate = arq.rindex(b'END:VEVENT\n', 0, fim_3o) + len(b'END:VEVENT\n')   # fim do 3o evento (indice 2)
+        r = validar_com('ics', 'ICS', arq[:fim_3o + 20])
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', ate))
+        r = validar_com('ics', 'ICS', arq[:-len(b'END:VCALENDAR\n')] + bytes(900))
+        self.assertEqual(r['estado'], 'parcial')
+        self.assertIsNone(validar_com('ics', 'ICS', arq[:arq.index(b'BEGIN:VTIMEZONE') + 40]))   # nenhum componente fechado
+
+    def test_componente_mal_aninhado_ou_sem_versao_nao_vira_achado(self):
+        arq = E.ics(crlf=False)
+        self.assertIsNone(validar_com('ics', 'ICS', arq.replace(b'VERSION:2.0', b'VERSION:9.9')))
+        ruim = arq.replace(b'END:VALARM', b'END:VEVENT')
+        r = validar_com('ics', 'ICS', ruim)
+        self.assertEqual(r['estado'], 'parcial')                 # para no aninhamento errado, sem fechar o calendário
+
+    def test_lixo_ou_zeros_depois_do_begin_nao_viram_achado(self):
+        for resto in (A.aleatorio(9000, 3), bytes(9000), b'\r\nVERSION:2.0\r\n' + A.aleatorio(9000, 4)):
+            self.assertIsNone(validar_com('ics', 'ICS', b'BEGIN:VCALENDAR' + resto))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        arq = E.ics()
+        for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+            achados, img = varrido(arq, 'ICS', modo, antes)
+            self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                             [('bom', len(arq), antes, 'documento', 'ics')], modo)
+            a = achados[0]
+            self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+
 if __name__ == '__main__':
     unittest.main()
