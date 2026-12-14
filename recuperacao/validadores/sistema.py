@@ -103,3 +103,59 @@ def pem(j, off, limite, a):
     if len(dados) == limite and limite <= a['tamanho_max'] and _pem_corpo_ok(dados[m.end():], False):
         return res(len(dados), 'parcial', 40, **extra)
     return None
+
+
+# --- PE (EXE, DLL, SYS) ----------------------------------------------------------------------------------------------
+@validador('pe')
+def pe(j, off, limite, a):
+    """PE: "MZ", e_lfanew para "PE\\0\\0", cabeçalho opcional PE32/PE32+ e tabela de seções coerente (nomes ASCII, ponteiros
+    dentro do tamanho máximo e depois dos cabeçalhos). O tamanho é o maior PointerToRawData + SizeOfRawData mais a tabela
+    de certificados. Pontuação até 70: o que o instalador anexa depois das seções (overlay) fica de fora e não dá para
+    saber o quanto é."""
+    d = j.ler(off, 64)
+    if len(d) < 64 or d[:2] != b'MZ':
+        return None
+    lf = u32(d, 60)
+    if not 64 <= lf <= 4096:
+        return None
+    c = j.ler(off + lf, 24 + 4)
+    if len(c) < 28 or c[:4] != b'PE\0\0':
+        return None
+    n_sec, soh, carac = u16(c, 6), u16(c, 20), u16(c, 22)
+    magia = u16(c, 24)
+    pe32mais = magia == 0x20B
+    if magia not in (0x10B, 0x20B) or not 1 <= n_sec <= 96 or not 96 <= soh <= 1024:
+        return None
+    opt = j.ler(off + lf + 24, soh)
+    if len(opt) < soh:
+        return None
+    tam_cab = u32(opt, 60)
+    dir_ini = 112 if pe32mais else 96
+    secoes = j.ler(off + lf + 24 + soh, n_sec * 40)
+    if len(secoes) < n_sec * 40:
+        return None
+    fim = 0
+    for k in range(n_sec):
+        s = secoes[k * 40:k * 40 + 40]
+        if not re.fullmatch(rb'[\x21-\x7e]{1,8}\0*', s[:8]):
+            return None
+        tam_raw, ptr = u32(s, 16), u32(s, 20)
+        if tam_raw and (ptr < tam_cab or ptr + tam_raw > a['tamanho_max']):
+            return None
+        fim = max(fim, ptr + tam_raw if tam_raw else 0)
+    if not fim:
+        return None
+    if soh >= dir_ini + 40 and u32(opt, dir_ini - 4) > 4:          # tabela de certificados: o ponteiro é de arquivo
+        cert_off, cert_tam = u32(opt, dir_ini + 32), u32(opt, dir_ini + 36)
+        if cert_off and cert_tam and cert_off + cert_tam <= a['tamanho_max']:
+            fim = max(fim, cert_off + cert_tam)
+    if carac & 0x2000:
+        tipo, ext = 'DLL', 'dll'
+    elif u16(opt, 68) == 1:
+        tipo, ext = 'SYS', 'sys'
+    else:
+        tipo, ext = 'EXE', 'exe'
+    extra = {'tipo': tipo, 'extensao': ext, 'grupo': 'outro'}
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(fim, 'bom', 70, **extra)
