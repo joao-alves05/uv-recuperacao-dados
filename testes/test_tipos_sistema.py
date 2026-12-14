@@ -114,5 +114,26 @@ class TestPfx(Tipo, unittest.TestCase):
         self.assertEqual(so(('PFX',), b'\x30\x82\x01\x00' + lixo(4000)), [])
 
 
+class TestPem(Tipo, unittest.TestCase):
+    parcial_exato = True
+    cabecalho_lixo = 28
+
+    def amostras(self):
+        return [(M.pem(), 'CRT', 'crt', 'documento'),
+                (M.pem(b'RSA PRIVATE KEY', 1200, b'\r\n', 3), 'KEY', 'key', 'documento'),
+                (M.pem(b'PRIVATE KEY', 600), 'KEY', 'key', 'documento'),
+                (M.pem(b'PUBLIC KEY', 200), 'PEM', 'pem', 'documento'),
+                (M.pem(b'RSA PRIVATE KEY', 700, b'\n', 4, b'Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,00AA\n\n'),
+                 'KEY', 'key', 'documento')]
+
+    def test_rodape_de_outro_rotulo_nao_fecha(self):
+        a = M.pem(b'CERTIFICATE').replace(b'END CERTIFICATE', b'END PUBLIC KEY')
+        self.assertEqual(so(('CRT', 'PEM', 'KEY'), a + lixo(3000)), [])
+
+    def test_texto_comum_entre_o_inicio_e_o_rodape_nao_passa(self):
+        a = b'-----BEGIN CERTIFICATE-----\nisto nao e base64 {} !!\n-----END CERTIFICATE-----\n'
+        self.assertEqual(so(('CRT',), a), [])
+
+
 if __name__ == '__main__':
     unittest.main()
