@@ -34,3 +34,26 @@ def pem(rotulo=b'CERTIFICATE', n=900, fim=b'\n', semente=2, cabecalhos=b''):
     linhas = [b64[i:i + 64] for i in range(0, len(b64), 64)]
     return (b'-----BEGIN ' + rotulo + b'-----' + fim + cabecalhos + fim.join(linhas) + fim
             + b'-----END ' + rotulo + b'-----' + fim)
+
+
+# --- PE --------------------------------------------------------------------------------------------------------------
+def pe(mais=False, dll=False, sys=False, cert=0):
+    lf = 0x80
+    dos = b'MZ' + bytes(58) + struct.pack('<I', lf) + bytes(lf - 64)
+    soh = 240 if mais else 224
+    carac = 0x0022 | (0x2000 if dll else 0)
+    coff = struct.pack('<HHIIIHH', 0x8664 if mais else 0x14C, 2, 0, 0, 0, soh, carac)
+    opt = bytearray(soh)
+    struct.pack_into('<H', opt, 0, 0x20B if mais else 0x10B)
+    struct.pack_into('<I', opt, 60, 0x200)
+    struct.pack_into('<H', opt, 68, 1 if sys else 3)
+    dir_ini = 112 if mais else 96
+    struct.pack_into('<I', opt, dir_ini - 4, 16)
+    if cert:
+        struct.pack_into('<II', opt, dir_ini + 32, 0x600, cert)
+    secoes = b''
+    for k, (nome, ptr) in enumerate(((b'.text', 0x200), (b'.data', 0x400))):
+        secoes += struct.pack('<8sIIIIIIHHI', nome, 0x200, 0x1000 * (k + 1), 0x200, ptr, 0, 0, 0, 0, 0x60000020)
+    cab = (dos + b'PE\0\0' + coff + bytes(opt) + secoes)
+    cab += bytes(0x200 - len(cab))
+    return cab + aleatorio(0x200, 11) + aleatorio(0x200, 12) + (aleatorio(cert, 13) if cert else b'')

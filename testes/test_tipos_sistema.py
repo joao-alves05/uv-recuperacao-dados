@@ -135,5 +135,25 @@ class TestPem(Tipo, unittest.TestCase):
         self.assertEqual(so(('CRT',), a), [])
 
 
+class TestPe(Tipo, unittest.TestCase):
+    cabecalho_lixo = 140
+    pontuacao = 70
+
+    def amostras(self):
+        return [(M.pe(), 'EXE', 'exe', 'outro'), (M.pe(mais=True, dll=True), 'DLL', 'dll', 'outro'),
+                (M.pe(sys=True), 'SYS', 'sys', 'outro'), (M.pe(cert=0x180), 'EXE', 'exe', 'outro')]
+
+    def test_overlay_depois_das_secoes_fica_de_fora(self):
+        a = M.pe()
+        r = so(('EXE',), a + lixo(5000, 21))
+        self.assertEqual((r[0]['tamanho'], r[0]['pontuacao']), (len(a), 70))
+
+    def test_secao_que_aponta_para_antes_do_fim_do_cabecalho_nao_passa(self):
+        a = bytearray(M.pe())
+        i = a.index(b'.text') + 20
+        a[i:i + 4] = (0x10).to_bytes(4, 'little')
+        self.assertEqual(so(('EXE', 'DLL', 'SYS'), bytes(a) + lixo(3000)), [])
+
+
 if __name__ == '__main__':
     unittest.main()
