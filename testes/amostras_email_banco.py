@@ -149,3 +149,18 @@ def vcf(n=5, versao='3.0', crlf=True):
                       'EMAIL:%s\nNOTE:linha dobrada\n  continuacao\nEND:VCARD\n' % (versao, i, i, i, _end('pessoa%d' % i))
                       for i in range(n))
     return (cartoes.replace('\n', '\r\n') if crlf else cartoes).encode('latin-1')
+
+
+def ics(n=4, crlf=True, quebra_final=True):
+    """Agenda com um fuso (VTIMEZONE) e n eventos (um deles com alarme aninhado)."""
+    t = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Teste//Amostra//PT', 'BEGIN:VTIMEZONE', 'TZID:America/Sao_Paulo',
+         'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:-0300', 'TZOFFSETTO:-0300', 'END:STANDARD', 'END:VTIMEZONE']
+    for i in range(n):
+        t += ['BEGIN:VEVENT', 'UID:evento%d' % i, 'DTSTART:2021051%dT100000' % i, 'SUMMARY:Reuniao %d' % i,
+              'DESCRIPTION:linha dobrada', ' continuacao']
+        if i == 1:
+            t += ['BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT15M', 'END:VALARM']
+        t += ['END:VEVENT']
+    t += ['END:VCALENDAR']
+    sep = '\r\n' if crlf else '\n'
+    return (sep.join(t) + (sep if quebra_final else '')).encode('latin-1')
