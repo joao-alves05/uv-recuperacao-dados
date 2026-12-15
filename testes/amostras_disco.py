@@ -34,3 +34,32 @@ def iso(blocos=60, semente=1):
     d[32768:34816] = pvd
     d[34816:34816 + 2048] = b'\xffCD001\x01' + bytes(2041)
     return bytes(d)
+
+
+# --- VHD (dinâmico) ----------------------------------------------------------------------------------------------------
+def _ck(b, pos):
+    return ~(sum(b[:pos]) + sum(b[pos + 4:])) & 0xFFFFFFFF
+
+
+def vhd(blocos_usados=4, bloco=8192, entradas=8, semente=1):
+    rod = bytearray(512)
+    rod[:8] = b'conectix'
+    struct.pack_into('>IIQ', rod, 8, 2, 0x10000, 512)
+    struct.pack_into('>QQ', rod, 40, entradas * bloco, entradas * bloco)
+    struct.pack_into('>I', rod, 60, 3)
+    rod[68:84] = aleatorio(16, semente + 9)
+    struct.pack_into('>I', rod, 64, _ck(rod, 64))
+    cab = bytearray(1024)
+    cab[:8] = b'cxsparse'
+    struct.pack_into('>QQIII', cab, 8, 0xFFFFFFFFFFFFFFFF, 1536, 0x10000, entradas, bloco)
+    struct.pack_into('>I', cab, 36, _ck(cab, 36))
+    bat_bytes = -(-entradas * 4 // 512) * 512
+    bat = bytearray(b'\xff' * bat_bytes)
+    corpo = b''
+    prox = (1536 + bat_bytes) // 512
+    bitmap = 512
+    for i in range(blocos_usados):
+        struct.pack_into('>I', bat, i * 4, prox)
+        corpo += aleatorio(bitmap + bloco, semente + i)
+        prox += (bitmap + bloco) // 512
+    return bytes(rod) + bytes(cab) + bytes(bat) + corpo + bytes(rod)

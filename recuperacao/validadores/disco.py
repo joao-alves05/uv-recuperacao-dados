@@ -60,3 +60,49 @@ def iso9660(j, off, limite, a):
     if tam > limite or cortado:
         return res(min(tam, limite), 'parcial', 40, tipo='ISO', extensao='iso', grupo='outro')
     return res(tam, 'bom', 100, tipo='ISO', extensao='iso', grupo='outro')
+
+
+# --- VHD (dinâmico) ----------------------------------------------------------------------------------------------------
+def _soma_complemento(b, pos_ck):
+    s = sum(b[:pos_ck]) + sum(b[pos_ck + 4:])
+    return ~s & 0xFFFFFFFF
+
+
+@validador('vhd')
+def vhd(j, off, limite, a):
+    """VHD dinâmico/diferencial: cópia do rodapé "conectix" no começo (checksum de complemento de 1), cabeçalho "cxsparse"
+    em data offset, e a BAT (tabela de alocação). O fim é o maior bloco alocado (bitmap + dados) e o rodapé final.
+    VHD fixo não tem cópia do rodapé no início (só no fim): não dá para achar o começo pela assinatura."""
+    f = j.ler(off, 512)
+    if len(f) < 512 or f[:8] != b'conectix' or u32(f, 12, False) >> 16 != 1 or u32(f, 60, False) not in (3, 4) \
+            or u32(f, 64, False) != _soma_complemento(f, 64):
+        return None
+    dados_off = u64(f, 16, False)
+    if not 512 <= dados_off <= 1 << 20 or dados_off % 512:
+        return None
+    h = j.ler(off + dados_off, 1024)
+    if len(h) < 1024:
+        return res(min(limite, dados_off + len(h)), 'parcial', 30, tipo='VHD', extensao='vhd', grupo='outro') \
+            if len(h) >= 8 and h[:8] == b'cxsparse' else None
+    if h[:8] != b'cxsparse' or u32(h, 36, False) != _soma_complemento(h, 36) or u32(h, 24, False) >> 16 != 1:
+        return None
+    tab, n, bloco = u64(h, 16, False), u32(h, 28, False), u32(h, 32, False)
+    if not 1 <= n <= 1 << 21 or tab % 512 or tab < dados_off + 1024 or bloco < 4096 or bloco & (bloco - 1) \
+            or bloco > 1 << 30 or tab > a['tamanho_max']:
+        return None
+    bitmap = -(-((bloco // 512 + 7) // 8) // 512) * 512
+    bat_bytes = -(-n * 4 // 512) * 512
+    fim = tab + bat_bytes
+    if fim + 512 > limite:
+        return res(limite, 'parcial', 40, tipo='VHD', extensao='vhd', grupo='outro')
+    for v in _tabela_u32(j.ler(off + tab, n * 4), n, True):         # setor onde o bloco começa (big-endian)
+        if v != 0xFFFFFFFF:
+            if v * 512 < tab + bat_bytes:
+                return None
+            fim = max(fim, v * 512 + bitmap + bloco)
+    if fim + 512 > limite:
+        return res(limite, 'parcial', 40, tipo='VHD', extensao='vhd', grupo='outro')
+    r = j.ler(off + fim, 512)
+    if r[:8] != b'conectix' or len(r) < 512 or u32(r, 64, False) != _soma_complemento(r, 64):
+        return res(fim, 'parcial', 40, tipo='VHD', extensao='vhd', grupo='outro')
+    return res(fim + 512, 'bom', 100, tipo='VHD', extensao='vhd', grupo='outro')
