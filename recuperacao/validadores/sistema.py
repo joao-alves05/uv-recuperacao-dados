@@ -202,3 +202,37 @@ def fonte(j, off, limite, a):
     if fim <= limite:
         return res(fim, 'bom', 90, **extra)
     return res(limite, 'parcial', 40, **extra)
+
+
+# --- REG (hive do Windows) -------------------------------------------------------------------------------------------
+@validador('reg')
+def reg(j, off, limite, a):
+    """Hive do registro: cabeçalho "regf" de 4096 bytes (versão 1.x, checksum XOR dos 127 primeiros dwords em 508) e
+    hbins de 4096 em 4096 cujo tamanho total vem do cabeçalho. Cada hbin repete seu deslocamento e seu tamanho."""
+    h = j.ler(off, 4096)
+    if len(h) < 512 or h[:4] != b'regf' or u32(h, 20) != 1 or not 1 <= u32(h, 24) <= 6:
+        return None
+    ck = 0
+    for k in range(127):
+        ck ^= u32(h, k * 4)
+    ck = 1 if ck == 0 else 0xFFFFFFFE if ck == 0xFFFFFFFF else ck
+    if ck != u32(h, 508):
+        return None
+    dados = u32(h, 40)
+    if not dados or dados % 4096 or 4096 + dados > a['tamanho_max']:
+        return None
+    pos = 0
+    while pos < dados:
+        if 4096 + pos + 4096 > limite:
+            break
+        b = j.ler(off + 4096 + pos, 32)
+        if len(b) < 32 or b[:4] != b'hbin' or u32(b, 4) != pos or not u32(b, 8) or u32(b, 8) % 4096 \
+                or pos + u32(b, 8) > dados:
+            break
+        pos += u32(b, 8)
+    extra = {'tipo': 'REG', 'extensao': 'reg', 'grupo': 'outro'}
+    if pos == dados:
+        return res(4096 + dados, 'bom', 100, **extra)
+    if pos == 0:
+        return None
+    return res(4096 + pos, 'parcial', 50, **extra)

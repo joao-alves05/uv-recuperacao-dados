@@ -174,5 +174,26 @@ class TestFonte(Tipo, unittest.TestCase):
         self.assertEqual(so(('TTF', 'OTF'), bytes(a) + lixo(3000)), [])
 
 
+class TestReg(Tipo, unittest.TestCase):
+    cabecalho_lixo = 600
+
+    def amostras(self):
+        return [(M.reg(4), 'REG', 'reg', 'outro'), (M.reg(2), 'REG', 'reg', 'outro')]
+
+    def corte(self, a):
+        return 4096 * 2 + 7                      # o cabeçalho e o primeiro hbin inteiros
+
+    def test_checksum_errado_nao_passa(self):
+        a = bytearray(M.reg())
+        a[4] ^= 1
+        self.assertEqual(so(('REG',), bytes(a) + lixo(3000)), [])
+
+    def test_hbin_fora_do_lugar_deixa_parcial_no_ultimo_inteiro(self):
+        a = bytearray(M.reg(4))
+        a[4096 * 3:4096 * 3 + 4] = b'XXXX'
+        r = so(('REG',), bytes(a))
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', 4096 * 3))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -74,3 +74,18 @@ def fonte(cff=False, semente=1):
         dir_ += tag + struct.pack('>III', 0, pos + len(corpo), len(t))
         corpo += t + bytes(-len(t) % 4)
     return cab + dir_ + corpo
+
+
+# --- REG -------------------------------------------------------------------------------------------------------------
+def reg(hbins=4):
+    h = bytearray(4096)
+    h[:4] = b'regf'
+    struct.pack_into('<IIQIIIIIII', h, 4, 7, 7, 132000000000000000, 1, 5, 0, 1, 0x20, hbins * 4096, 1)
+    ck = 0
+    for k in range(127):
+        ck ^= struct.unpack_from('<I', h, k * 4)[0]
+    struct.pack_into('<I', h, 508, ck or 1)
+    saida = bytes(h)
+    for i in range(hbins):
+        saida += b'hbin' + struct.pack('<III', i * 4096, 4096, 0) + bytes(4) + aleatorio(4096 - 20, 30 + i)
+    return saida
