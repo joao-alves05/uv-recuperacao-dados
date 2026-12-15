@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Amostras sintéticas da família compactado (TAR, BZ2, XZ, CAB e subtipos de ZIP), montadas em Python."""
+import bz2
 import io
 import tarfile
 
@@ -17,3 +18,13 @@ def tar(formato=tarfile.USTAR_FORMAT, tamanhos=(10, 700, 5000, 0, 1300), semente
             t.addfile(info, io.BytesIO(A.aleatorio(n, semente + i)))
         fim = t.offset
     return b.getvalue()[:fim + 1024], fim
+
+
+# --- BZ2 -------------------------------------------------------------------------------------------------------
+def conteudo(n=350000, semente=9):
+    """Texto repetido com trechos aleatórios (comprime pela metade e dá vários blocos no nível 1)."""
+    return b''.join(b'linha %d de texto com algum conteudo repetido. ' % i + A.aleatorio(40, semente + i) for i in range(n // 90))
+
+
+def bz2_(dados=None, nivel=1):
+    return bz2.compress(conteudo() if dados is None else dados, nivel)

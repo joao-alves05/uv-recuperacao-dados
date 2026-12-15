@@ -3,6 +3,7 @@
 import hashlib
 import tarfile
 import unittest
+import unittest.mock
 
 import amostras as A
 import amostras_compactado as C
@@ -76,6 +77,55 @@ class Tar(unittest.TestCase):
     def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
         arq, _ = C.tar()
         confere_varredura(self, arq, 'TAR', 'tar')
+
+
+class Bz2(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_tamanho_certo(self):
+        arq = C.bz2_()
+        for depois in (bytes(9000), A.aleatorio(9000, 2)):
+            r = validar_com('bz2', 'BZ2', bytes(100) + arq + depois, 100)
+            self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao'], r['grupo']),
+                             ('bom', len(arq), 'BZ2', 'bz2', 'compactado'))
+
+    def test_fluxos_colados_valem_como_um(self):
+        a, b = C.bz2_(), C.bz2_(C.conteudo(120000, 5), 9)
+        r = validar_com('bz2', 'BZ2', a + b + bytes(3000))
+        self.assertEqual((r['estado'], r['tamanho']), ('bom', len(a) + len(b)))
+
+    def test_cortado_e_parcial(self):
+        arq = C.bz2_()
+        r = validar_com('bz2', 'BZ2', arq[:len(arq) // 2])
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', len(arq) // 2))
+        a, b = C.bz2_(), C.bz2_(C.conteudo(120000, 5))
+        r = validar_com('bz2', 'BZ2', a + b[:len(b) // 2])
+        self.assertEqual(r['estado'], 'parcial')
+
+    def test_dano_no_meio_e_parcial_antes_do_pedaco_ruim(self):
+        arq = bytearray(C.bz2_(C.conteudo(2_500_000)))
+        arq[len(arq) * 3 // 4] ^= 0xFF
+        r = validar_com('bz2', 'BZ2', bytes(arq) + bytes(100))
+        self.assertEqual(r['estado'], 'parcial')
+        self.assertLess(r['tamanho'], len(arq) * 3 // 4 + 1)
+
+    def test_lixo_ou_zeros_depois_do_cabecalho_nao_viram_achado(self):
+        arq = C.bz2_()
+        cab = arq[:10]
+        for resto in (A.aleatorio(9000, 3), bytes(9000)):
+            self.assertIsNone(validar_com('bz2', 'BZ2', cab + resto))
+            self.assertIsNone(validar_com('bz2', 'BZ2', b'BZh9' + resto))
+        self.assertIsNone(validar_com('bz2', 'BZ2', cab))
+        self.assertIsNone(validar_com('bz2', 'BZ2', b'BZh0' + arq[4:]))
+
+    def test_bomba_de_zeros_para_no_teto_de_saida(self):
+        import bz2
+        from recuperacao.validadores import compactado
+        bomba = bz2.compress(bytes(40 << 20), 9)
+        with unittest.mock.patch.object(compactado, '_ZIP_DESCOMP_MAX', 8 << 20):
+            r = validar_com('bz2', 'BZ2', bomba)
+        self.assertEqual(r['estado'], 'parcial')
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        confere_varredura(self, C.bz2_(), 'BZ2', 'bz2')
 
 
 if __name__ == '__main__':

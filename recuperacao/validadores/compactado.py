@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Validadores de arquivo compactado: ZIP e derivados, RAR, 7z e GZ."""
+"""Validadores de arquivo compactado: ZIP e derivados, RAR, 7z, GZ, TAR, BZ2, XZ e CAB."""
+import bz2
+import lzma
 import zlib
 
 from ._base import (res, u16, u32, u64, _data)
@@ -511,3 +513,68 @@ def tar(j, off, limite, a):
     if entradas == 0:
         return None
     return res(pos, 'parcial', 45, tipo='TAR', extensao='tar', grupo='compactado')
+
+
+# --- BZ2 (bzip2) --------------------------------------------------------------------------------------------------------
+_STREAM_ENTRADA = 1 << 16                                   # entrada alimentada aos descompactadores em pedaços de 64 KiB
+_BZ2_BLOCO0 =b'\x31\x41\x59\x26\x53\x59'                   # magia do primeiro bloco (pi), logo depois de "BZh1" a "BZh9"
+
+
+def _bz2_membro(j, pos, fim):
+    """Um fluxo bzip2 a partir de pos, descompactado em streaming (o bzip2 confere o CRC de cada bloco e o total).
+    (estado, fim_do_fluxo, bytes_descompactados): 'ok', 'cortado' (os dados acabaram), 'teto' (passou do teto descompactado
+    do ZIP) ou 'invalido' (cabeçalho ou dados ruins; o fim é o começo do pedaço de 64 KiB onde falhou)."""
+    cab = j.ler(pos, 10)
+    if len(cab) < 10 or cab[:3] != b'BZh' or not 0x31 <= cab[3] <= 0x39 or cab[4:10] != _BZ2_BLOCO0:
+        return 'invalido', pos, 0
+    d = bz2.BZ2Decompressor()
+    q, total = pos, 0
+    while q < fim:
+        c = j.ler(q, min(_STREAM_ENTRADA, fim - q))
+        if not c:
+            break
+        buf = c
+        while True:
+            try:
+                saida = d.decompress(buf, _ZIP_DESCOMP_BLOCO)
+            except (OSError, ValueError, EOFError):
+                return 'invalido', q, total
+            total += len(saida)
+            if total > _ZIP_DESCOMP_MAX:
+                return 'teto', q + len(c), total
+            if d.eof:
+                return 'ok', q + len(c) - len(d.unused_data), total
+            if d.needs_input:
+                break
+            buf = b''
+        q += len(c)
+    return 'cortado', q, total
+
+
+def _fluxos(membro, magia, j, off, limite):
+    """Fluxos colados um no outro (pbzip2, xz concatenado): bom enquanto todos fecham; o primeiro que não fecha dá
+    parcial até onde os dados foram lidos. Devolve (tamanho, estado) ou None se nem o primeiro é um arquivo."""
+    fim, pos, fluxos, estado = off + limite, off, 0, 'bom'
+    while pos < fim:
+        if fluxos and j.ler(pos, len(magia)) != magia:
+            break
+        r, novo, total = membro(j, pos, fim)
+        if r == 'invalido' and (fluxos or total):
+            if fluxos == 0:
+                pos, estado = novo, 'parcial'
+            break
+        if r == 'invalido' or (r == 'cortado' and not fluxos and total == 0):
+            return None                                     # só o cabeçalho, ou dados que não são do formato
+        if r != 'ok':
+            pos, estado = novo, 'parcial'
+            break
+        pos, fluxos = novo, fluxos + 1
+    return (pos - off, estado) if pos > off else None
+
+
+@validador('bz2')
+def bz2_(j, off, limite, a):
+    r = _fluxos(_bz2_membro, b'BZh', j, off, limite)
+    if r is None:
+        return None
+    return res(r[0], r[1], 100 if r[1] == 'bom' else 45, tipo='BZ2', extensao='bz2', grupo='compactado')
