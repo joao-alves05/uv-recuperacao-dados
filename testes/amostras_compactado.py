@@ -2,6 +2,7 @@
 """Amostras sintéticas da família compactado (TAR, BZ2, XZ, CAB e subtipos de ZIP), montadas em Python."""
 import bz2
 import io
+import lzma
 import tarfile
 
 import amostras as A
@@ -28,3 +29,10 @@ def conteudo(n=350000, semente=9):
 
 def bz2_(dados=None, nivel=1):
     return bz2.compress(conteudo() if dados is None else dados, nivel)
+
+
+# --- XZ --------------------------------------------------------------------------------------------------------
+def xz(dados=None, check=lzma.CHECK_CRC64):
+    """Fluxo xz com um bloco (o lzma do Python não divide em vários; fluxos colados cobrem esse caso)."""
+    dados = conteudo() if dados is None else dados
+    return lzma.compress(dados, format=lzma.FORMAT_XZ, check=check, preset=1)
