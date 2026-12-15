@@ -8,6 +8,7 @@ import sys
 import zlib
 
 from ._base import (res, u16, u32, u64, ZEROS, _exif_data)
+from ._ganchos import marca_iso
 from ._registro import validador
 
 
@@ -720,3 +721,13 @@ def svg(j, off, limite, a):
         if len(c) < 1 << 20 and pos < fim:
             break
     return res(min(pos, fim) - off, 'parcial', 40)
+
+
+# --- AVIF (caixas ISO; o contêiner é o validador `iso`, da família video) -----------------------------------------------
+@marca_iso
+def avif(marca, compat):
+    """Gancho do validador `iso`: AVIF (marca avif/avis, ou mif1/msf1 que lista avif/avis entre as compatíveis) sai AVIF.
+    Como o HEIC, só é completo com a caixa `meta`."""
+    if marca in (b'avif', b'avis') or (marca in (b'mif1', b'msf1') and (b'avif' in compat or b'avis' in compat)):
+        return {'tipo': 'AVIF', 'extensao': 'avif', 'grupo': 'foto', 'exige': b'meta'}
+    return None
