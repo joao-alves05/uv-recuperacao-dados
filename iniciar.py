@@ -73,6 +73,30 @@ def servico_admin(porta, timeout=2.0):
         return False
 
 
+def identidade_exe():
+    """Caminho absoluto, tamanho e data do .exe em uso (igual à do serviço, em recuperacao/servico.py)."""
+    caminho = os.path.abspath(sys.executable)
+    info = os.stat(caminho)
+    return {'caminho': caminho, 'tamanho': info.st_size, 'mtime_ns': info.st_mtime_ns}
+
+
+def servico_desatualizado(porta, timeout=2.0):
+    """Só no .exe: o serviço no ar roda de outro executável (outro arquivo, ou o mesmo caminho com tamanho ou data
+    diferentes), ou é de uma versão que não informa isso. Em Python nada é comparado."""
+    if not getattr(sys, 'frozen', False):
+        return False
+    try:
+        with urllib.request.urlopen('http://%s:%d/api/saude' % (config.HOST, porta), timeout=timeout) as r:
+            exe = json.loads(r.read(4096)).get('exe')
+        meu = identidade_exe()
+    except (OSError, ValueError, AttributeError):
+        return False                                        # sem resposta ou sem como ler o próprio .exe: não mexe
+    if not isinstance(exe, dict):
+        return True
+    return (os.path.normcase(str(exe.get('caminho'))), exe.get('tamanho'), exe.get('mtime_ns')) != \
+           (os.path.normcase(meu['caminho']), meu['tamanho'], meu['mtime_ns'])
+
+
 def desligar_servico(porta, espera=20.0):
     """Pede o encerramento limpo (jobs ficam pausados) e espera a porta liberar."""
     req = urllib.request.Request('http://%s:%d/api/desligar' % (config.HOST, porta), data=b'{}', method='POST',
@@ -167,8 +191,15 @@ def esperar_servico(porta, prazo=None):
 
 def principal(no_ar=servico_no_ar, subir=subir_servico, esperar=esperar_servico, abrir=webbrowser.open,
               trava=None, identidade=identidade_confere, ticket=pedir_ticket, exigir_admin=False,
-              admin_no_ar=servico_admin, desligar=desligar_servico):
+              admin_no_ar=servico_admin, desligar=desligar_servico, desatualizado=servico_desatualizado):
     porta = config.porta()
+    if no_ar(porta) and identidade(porta) and desatualizado(porta):
+        # o serviço do .exe velho continua no ar depois que o navegador fecha: troca pelo deste .exe (jobs ficam pausados)
+        print('Atualizando o programa: se havia uma recuperação em andamento, ela continua de onde parou.', flush=True)
+        if not desligar(porta):
+            print('Não consegui fechar a versão antiga do programa (porta %d). Feche-a pelo Gerenciador de Tarefas '
+                  '(RecuperacaoDeDados.exe) e abra de novo.' % porta, file=sys.stderr)
+            return 1
     if exigir_admin and no_ar(porta) and identidade(porta) and not admin_no_ar(porta):
         # o serviço velho roda sem privilégio e não consegue ler o disco inteiro: troca por um elevado (jobs ficam pausados)
         if not desligar(porta):
