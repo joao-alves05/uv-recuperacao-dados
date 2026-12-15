@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Validadores de vídeo: caixas ISO (MP4, MOV, HEIC, CR3, 3GP), MKV/WebM e MPEG-TS (TS, MTS)."""
 from ._base import (res, u16, u32, u64, _data)
+from ._ganchos import MARCAS_ISO
 from ._registro import validador
 
 
@@ -36,6 +37,7 @@ def iso(j, off, limite, a):
         return None
     if not 16 <= u32(cab, 0, False) <= 512:
         return None
+    cab_ftyp = j.ler(off, u32(cab, 0, False))
     marca = cab[8:12]
     fim = off + limite
     pos = off
@@ -68,10 +70,15 @@ def iso(j, off, limite, a):
             pos, truncado = fim, True
             break
         pos += tam
-    if primeira:
+    if len(vistos) < 2:                            # só o ftyp (ou nada) e depois lixo: não é um arquivo
         return None
+    compat = [cab_ftyp[i:i + 4] for i in range(16, len(cab_ftyp) - 3, 4)]
+    sub = next((r for r in (f(marca, compat) for f in MARCAS_ISO) if r), None)      # gancho marca_iso (AVIF, ...)
     heic = marca in _MARCAS_HEIC
-    if heic:
+    if sub:
+        tipo, ext, grupo = sub['tipo'], sub['extensao'], sub['grupo']
+        heic = sub.get('exige') == b'meta'
+    elif heic:
         tipo, ext, grupo = 'HEIC', 'heic', 'foto'
     elif marca == b'crx ':                         # RAW da Canon (CR3): mesmas caixas, com moov + mdat
         tipo, ext, grupo = 'CR3', 'cr3', 'foto'
