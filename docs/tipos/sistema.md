@@ -10,3 +10,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | TTF | ttf | outro | 00010000 | 0 |  | 67108864 | fonte | TrueType: diretorio de tabelas coerente e head com numero magico; fim = maior offset + length alinhado a 4 |
 | TTF | ttf | outro | 74727565 | 0 |  | 67108864 | fonte | TrueType da Apple (true) |
 | OTF | otf | outro | 4F54544F | 0 |  | 67108864 | fonte | OpenType com CFF (OTTO) |
+| REG | reg | outro | 72656766 | 0 |  | 1073741824 | reg | hive do registro do Windows: regf com checksum, 4096 + tamanho dos hbins do cabecalho, hbins conferidos um a um |

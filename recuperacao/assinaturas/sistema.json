@@ -6,6 +6,7 @@
     {"tipo": "EXE", "grupo": "outro", "extensao": "exe", "cabecalho": "4D5A", "tamanho_max": 536870912, "validar": "pe", "nota": "PE (EXE, DLL, SYS): maior PointerToRawData + SizeOfRawData mais a tabela de certificados; pontuacao ate 70 porque o overlay de instalador, anexado depois das secoes, fica de fora"},
     {"tipo": "TTF", "grupo": "outro", "extensao": "ttf", "cabecalho": "00010000", "tamanho_max": 67108864, "validar": "fonte", "nota": "TrueType: diretorio de tabelas coerente e head com numero magico; fim = maior offset + length alinhado a 4"},
     {"tipo": "TTF", "grupo": "outro", "extensao": "ttf", "cabecalho": "74727565", "tamanho_max": 67108864, "validar": "fonte", "nota": "TrueType da Apple (true)"},
-    {"tipo": "OTF", "grupo": "outro", "extensao": "otf", "cabecalho": "4F54544F", "tamanho_max": 67108864, "validar": "fonte", "nota": "OpenType com CFF (OTTO)"}
+    {"tipo": "OTF", "grupo": "outro", "extensao": "otf", "cabecalho": "4F54544F", "tamanho_max": 67108864, "validar": "fonte", "nota": "OpenType com CFF (OTTO)"},
+    {"tipo": "REG", "grupo": "outro", "extensao": "reg", "cabecalho": "72656766", "tamanho_max": 1073741824, "validar": "reg", "nota": "hive do registro do Windows: regf com checksum, 4096 + tamanho dos hbins do cabecalho, hbins conferidos um a um"}
   ]
 }
