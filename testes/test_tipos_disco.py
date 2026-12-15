@@ -106,5 +106,23 @@ class TestIso(Tipo, unittest.TestCase):
         self.assertEqual(so('ISO', bytes(a) + lixo(3000)), [])
 
 
+class TestVhd(Tipo, unittest.TestCase):
+    tipo, ext = 'VHD', 'vhd'
+    cabecalho_lixo = 512
+
+    def amostras(self):
+        return [M.vhd(), M.vhd(2, 4096, 4, 7)]
+
+    def test_checksum_do_rodape_errado_nao_passa(self):
+        a = bytearray(M.vhd())
+        a[100] ^= 1
+        self.assertEqual(so('VHD', bytes(a) + lixo(3000)), [])
+
+    def test_sem_o_rodape_final_sai_parcial(self):
+        a = M.vhd()
+        r = so('VHD', a[:-512] + lixo(3000))
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', len(a) - 512))
+
+
 if __name__ == '__main__':
     unittest.main()
