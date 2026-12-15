@@ -8,3 +8,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | RAR | rar | compactado | 526172211A07 | 0 |  | 4294967296 | rar |  |
 | 7Z | 7z | compactado | 377ABCAF271C | 0 |  | 4294967296 | 7z |  |
 | GZ | gz | compactado | 1F8B08 | 0 |  | 4294967296 | gz |  |
+| TAR | tar | compactado | 7573746172 | 257 |  | 17179869184 | tar | ustar/GNU: cabeçalhos de 512 bytes com checksum até os 2 blocos de zeros; sem eles, parcial até a última entrada inteira |

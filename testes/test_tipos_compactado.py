@@ -1,0 +1,82 @@
+# -*- coding: utf-8 -*-
+"""Tipos da família compactado no carving: TAR (e, nos commits seguintes, BZ2, XZ, CAB e subtipos de ZIP)."""
+import hashlib
+import tarfile
+import unittest
+
+import amostras as A
+import amostras_compactado as C
+from test_carving import Memoria, varrer
+
+from recuperacao import carving, validar
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def validar_com(nome, tipo, dados, off=0):
+    cat = carving.carregar()
+    a = next(x for x in cat.assinaturas if x['tipo'] == tipo and x['validar'] == nome)
+    return validar.VALIDADORES[nome](validar.Janela(Memoria(dados)), off, len(dados) - off, a)
+
+
+def varrido(arq, tipo, modo, antes):
+    """Enterra `arq` no meio de lixo e varre: devolve os achados do `tipo` e a imagem."""
+    img = A.aleatorio(antes, 11) + arq + A.aleatorio(5000, 12)
+    return [a for a in varrer(img, modo)[0] if a['tipo'] == tipo], img
+
+
+def confere_varredura(teste, arq, tipo, ext, grupo='compactado', estado='bom'):
+    for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+        achados, img = varrido(arq, tipo, modo, antes)
+        teste.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                          [(estado, len(arq), antes, grupo, ext)], modo)
+        a = achados[0]
+        teste.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+
+class Tar(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_tamanho_certo_em_ustar_e_gnu(self):
+        for formato in (tarfile.USTAR_FORMAT, tarfile.GNU_FORMAT, tarfile.PAX_FORMAT):
+            arq, _ = C.tar(formato)
+            for depois in (bytes(9000), A.aleatorio(9000, 2)):
+                r = validar_com('tar', 'TAR', bytes(100) + arq + depois, 100)
+                self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao'], r['grupo']),
+                                 ('bom', len(arq), 'TAR', 'tar', 'compactado'), formato)
+
+    def test_cortado_e_parcial_ate_a_ultima_entrada_inteira(self):
+        arq, fim = C.tar()
+        # entradas: 512+512, 512+1024, 512+5120, 512, 512+1536 -> o 3o termina em 512*2 + 1536 + 5632
+        terceira = 1024 + 1536 + 5632
+        for corte in (terceira + 100, terceira + 512 + 600, terceira + 512 + 512):
+            r = validar_com('tar', 'TAR', arq[:corte])
+            self.assertEqual((r['estado'], r['tamanho']), ('parcial', terceira if corte < terceira + 1024 else terceira + 512), corte)
+
+    def test_so_um_bloco_de_zeros_ou_lixo_depois_nao_fecha(self):
+        arq, fim = C.tar()
+        r = validar_com('tar', 'TAR', arq[:fim + 512] + A.aleatorio(3000, 4))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fim))
+        r = validar_com('tar', 'TAR', arq[:fim] + A.aleatorio(3000, 5))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fim))
+
+    def test_lixo_ou_zeros_depois_do_cabecalho_nao_viram_achado(self):
+        arq, _ = C.tar()
+        self.assertIsNone(validar_com('tar', 'TAR', arq[:257] + b'ustar' + A.aleatorio(9000, 3)))
+        self.assertIsNone(validar_com('tar', 'TAR', arq[:257] + b'ustar' + bytes(9000)))
+        self.assertIsNone(validar_com('tar', 'TAR', bytes(9000)))
+
+    def test_checksum_ou_tamanho_errado_nao_vira_achado(self):
+        arq, _ = C.tar()
+        for pos, valor in ((148, 0x31), (0, 0x58), (124, 0x39), (156, 0x5A), (258, 0x58)):
+            ruim = bytearray(arq)
+            ruim[pos] = valor
+            self.assertIsNone(validar_com('tar', 'TAR', bytes(ruim)), pos)
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        arq, _ = C.tar()
+        confere_varredura(self, arq, 'TAR', 'tar')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -451,3 +451,63 @@ def gz(j, off, limite, a):
     if pos == off:
         return None
     return res(pos - off, estado, 100 if estado == 'bom' else 45, tipo='GZ', extensao='gz', grupo='compactado')
+
+
+# --- TAR (ustar e GNU) ---------------------------------------------------------------------------------------------------
+_TAR_MAGIAS = (b'ustar\x00', b'ustar ')                     # POSIX ("ustar\0" + "00") e GNU ("ustar " + " \0"), no byte 257
+_TAR_TIPOS = frozenset(b'01234567gxXLKDMNSV\x00')           # tipo do registro: arquivo, links, dispositivos, pasta, pax, GNU...
+_TAR_MAX_ENTRADAS = 5_000_000
+
+
+def _tar_numero(campo):
+    """Número de um campo do cabeçalho: octal em ASCII, ou base 256 (GNU, bit alto ligado). None se não for número."""
+    if campo[0] & 0x80:
+        return int.from_bytes(bytes([campo[0] & 0x7F]) + campo[1:], 'big')
+    s = campo.split(b'\x00')[0].strip(b' ')
+    if not s or s.strip(b'01234567'):
+        return None
+    return int(s, 8)
+
+
+def _tar_dados(b):
+    """Cabeçalho de 512 bytes -> tamanho dos dados que vêm depois, ou None se não for um cabeçalho de verdade (magia,
+    checksum, nome e tamanho conferidos)."""
+    if b[257:263] not in _TAR_MAGIAS or b[156] not in _TAR_TIPOS:
+        return None
+    nome = b[:100].split(b'\x00')[0]
+    if not nome or any(c < 32 for c in nome):
+        return None
+    soma = sum(b) - sum(b[148:156]) + 8 * 32                # o checksum é a soma dos bytes com o próprio campo em espaços
+    soma_com_sinal = soma - 256 * sum(1 for c in b[:148] + b[156:] if c > 127)
+    if _tar_numero(b[148:156]) not in (soma, soma_com_sinal):
+        return None
+    tam = _tar_numero(b[124:136])
+    if tam is None:
+        return None
+    return 0 if b[156] in b'123456' else tam                # link, dispositivo e pasta não têm dados
+
+
+@validador('tar')
+def tar(j, off, limite, a):
+    """Anda de cabeçalho em cabeçalho (cada um com checksum) até os 2 blocos de 512 zeros do fim (bom). Sem eles
+    (cortado, sobrescrito, bloco solto de zeros): parcial até a última entrada inteira. Precisa de pelo menos uma."""
+    pos, entradas = 0, 0
+    while entradas < _TAR_MAX_ENTRADAS and pos + 512 <= limite:
+        b = j.ler(off + pos, 512)
+        if len(b) < 512:
+            break
+        if not any(b):
+            seguinte = j.ler(off + pos + 512, 512)
+            if entradas and len(seguinte) == 512 and not any(seguinte):
+                return res(pos + 1024, 'bom', 100, tipo='TAR', extensao='tar', grupo='compactado')
+            break
+        dados = _tar_dados(b)
+        if dados is None:
+            break
+        novo = pos + 512 + (dados + 511) // 512 * 512
+        if novo > limite:
+            break
+        pos, entradas = novo, entradas + 1
+    if entradas == 0:
+        return None
+    return res(pos, 'parcial', 45, tipo='TAR', extensao='tar', grupo='compactado')

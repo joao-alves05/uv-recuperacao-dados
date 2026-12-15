@@ -4,6 +4,7 @@
     {"tipo": "ZIP", "grupo": "compactado", "extensao": "zip", "cabecalho": "504B0304", "rodape": "504B0506", "tamanho_max": 4294967296, "validar": "zip"},
     {"tipo": "RAR", "grupo": "compactado", "extensao": "rar", "cabecalho": "526172211A07", "tamanho_max": 4294967296, "validar": "rar"},
     {"tipo": "7Z", "grupo": "compactado", "extensao": "7z", "cabecalho": "377ABCAF271C", "tamanho_max": 4294967296, "validar": "7z"},
-    {"tipo": "GZ", "grupo": "compactado", "extensao": "gz", "cabecalho": "1F8B08", "tamanho_max": 4294967296, "validar": "gz"}
+    {"tipo": "GZ", "grupo": "compactado", "extensao": "gz", "cabecalho": "1F8B08", "tamanho_max": 4294967296, "validar": "gz"},
+    {"tipo": "TAR", "grupo": "compactado", "extensao": "tar", "cabecalho": "7573746172", "cabecalho_offset": 257, "tamanho_max": 17179869184, "validar": "tar", "nota": "ustar/GNU: cabeçalhos de 512 bytes com checksum até os 2 blocos de zeros; sem eles, parcial até a última entrada inteira"}
   ]
 }
