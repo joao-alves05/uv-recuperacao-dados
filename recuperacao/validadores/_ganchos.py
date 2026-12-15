@@ -8,8 +8,10 @@ um contêiner registra aqui a função dela, em vez de mexer no validador do con
     @marca_iso        subtipos de caixa ISO (marca do ftyp)
     @pdf_subtipo      subtipos de PDF (por conteúdo)
 
-Os ganchos ainda não são consultados pelos validadores: quem acrescentar o primeiro subtipo liga o gancho no
-validador do contêiner, no mesmo commit.
+Consultado hoje: @marca_iso, pelo validador `iso` (família video), que passa a marca e as marcas compatíveis do ftyp;
+o gancho devolve None ou {'tipo', 'extensao', 'grupo', 'exige'} (a caixa que o torna completo). O AVIF, na família
+imagem, é o primeiro. Os demais ganchos ainda não são consultados pelos validadores: quem acrescentar o primeiro
+subtipo liga o gancho no validador do contêiner, no mesmo commit.
 """
 
 ZIP_SUBTIPOS = []

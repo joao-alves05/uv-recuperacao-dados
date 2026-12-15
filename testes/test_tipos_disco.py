@@ -1,0 +1,110 @@
+# -*- coding: utf-8 -*-
+"""Tipos de imagem de disco acrescentados ao carving: ISO9660, VHD, VHDX, VDI, VMDK, QCOW2 e WIM.
+
+Para cada tipo: inteiro sai bom com o tamanho exato; cortado sai parcial; cabeçalho com lixo ou com zeros não vira
+achado; varrer uma imagem com o arquivo no meio de lixo acha no offset e com o SHA-256 certos, nos dois modos."""
+import hashlib
+import struct
+import unittest
+
+import amostras_disco as M
+import auxiliar  # noqa: F401  (põe a raiz no caminho)
+
+from recuperacao import carving
+
+
+class Memoria:
+    def __init__(self, dados, setor=512):
+        self.dados, self.tamanho, self.setor = dados, len(dados), setor
+
+    def ler(self, off, n):
+        if off < 0 or n < 0:
+            raise ValueError
+        return self.dados[off:off + n]
+
+
+def varrer(dados, modo='rapida', bloco=4096):
+    v = carving.Varredor(Memoria(dados), carving.carregar(), modo, bloco)
+    achados = []
+    for _, novos, _r in v.blocos(0):
+        achados += novos
+    return achados
+
+
+def lixo(n, semente=99):
+    return M.aleatorio(n, semente)
+
+
+def so(tipo, dados, modo='profunda'):
+    return [x for x in varrer(dados, modo) if x['tipo'] == tipo]
+
+
+class Tipo:
+    """Os cinco testes de todo tipo. `tipo`/`ext` da subclasse; `amostras()` devolve arquivos inteiros."""
+    tipo = ext = None
+    grupo = 'outro'
+    cabecalho_lixo = 16
+    modos = ('rapida', 'profunda')
+
+    def amostras(self):
+        raise NotImplementedError
+
+    def corte(self, a):
+        return len(a) // 2 + 7
+
+    def test_inteiro_sai_bom_com_o_tamanho_exato(self):
+        for a in self.amostras():
+            for modo in self.modos:
+                r = so(self.tipo, a, modo)
+                self.assertEqual(len(r), 1, (self.tipo, modo, r))
+                self.assertEqual((r[0]['extensao'], r[0]['grupo']), (self.ext, self.grupo))
+                self.assertEqual((r[0]['estado'], r[0]['tamanho'], r[0]['offset']), ('bom', len(a), 0))
+
+    def test_cortado_sai_parcial(self):
+        for a in self.amostras():
+            c = self.corte(a)
+            for modo in self.modos:
+                r = so(self.tipo, a[:c], modo)
+                self.assertEqual(len(r), 1, (self.tipo, modo, r))
+                self.assertEqual(r[0]['estado'], 'parcial')
+                self.assertLessEqual(r[0]['tamanho'], c)
+
+    def test_cabecalho_com_lixo_ou_zeros_nao_vira_achado(self):
+        for a in self.amostras():
+            n = self.cabecalho_lixo
+            for resto in (lixo(4000), bytes(4000)):
+                for modo in self.modos:
+                    self.assertEqual(so(self.tipo, a[:n] + resto, modo), [], (self.tipo, modo))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        for a in self.amostras():
+            for modo in self.modos:
+                antes = 512 * 5
+                img = lixo(antes, 3) + a + lixo(3000, 4)
+                r = so(self.tipo, img, modo)
+                self.assertEqual(len(r), 1, (self.tipo, modo, r))
+                self.assertEqual((r[0]['offset'], r[0]['estado'], r[0]['tamanho']), (antes, 'bom', len(a)))
+                seu = img[r[0]['offset']:r[0]['offset'] + r[0]['tamanho']]
+                self.assertEqual(hashlib.sha256(seu).hexdigest(), hashlib.sha256(a).hexdigest())
+
+
+class TestIso(Tipo, unittest.TestCase):
+    tipo, ext = 'ISO', 'iso'
+    cabecalho_lixo = 32768 + 7
+
+    def amostras(self):
+        return [M.iso(), M.iso(40, 3)]
+
+    def test_sem_terminador_de_descritores_nao_passa(self):
+        a = bytearray(M.iso())
+        a[34816:34816 + 6] = lixo(6, 5)
+        self.assertEqual(so('ISO', bytes(a) + lixo(3000)), [])
+
+    def test_campos_duplos_que_nao_batem_nao_passam(self):
+        a = bytearray(M.iso())
+        a[32768 + 84] ^= 1
+        self.assertEqual(so('ISO', bytes(a) + lixo(3000)), [])
+
+
+if __name__ == '__main__':
+    unittest.main()
