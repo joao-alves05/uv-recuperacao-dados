@@ -1,5 +1,6 @@
 {
   "versao": 1,
   "assinaturas": [
+    {"tipo": "ISO", "grupo": "outro", "extensao": "iso", "cabecalho": "01434430303101", "cabecalho_offset": 32768, "tamanho_max": 68719476736, "validar": "iso9660", "nota": "ISO9660: PVD em 0x8000 (CD001) com campos duplos e diretorio raiz coerentes e descritores ate o terminador; tamanho = volume space size x block size"}
   ]
 }
