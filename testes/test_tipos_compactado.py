@@ -128,5 +128,55 @@ class Bz2(unittest.TestCase):
         confere_varredura(self, C.bz2_(), 'BZ2', 'bz2')
 
 
+class Xz(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_tamanho_certo(self):
+        import lzma
+        for check in (lzma.CHECK_NONE, lzma.CHECK_CRC32, lzma.CHECK_CRC64, lzma.CHECK_SHA256):
+            arq = C.xz(check=check)
+            for depois in (bytes(9000), A.aleatorio(9000, 2)):
+                r = validar_com('xz', 'XZ', bytes(100) + arq + depois, 100)
+                self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao'], r['grupo']),
+                                 ('bom', len(arq), 'XZ', 'xz', 'compactado'), check)
+
+    def test_fluxos_colados_valem_como_um(self):
+        a, b = C.xz(), C.xz(C.conteudo(90000, 5))
+        r = validar_com('xz', 'XZ', a + b + bytes(3000))
+        self.assertEqual((r['estado'], r['tamanho']), ('bom', len(a) + len(b)))
+
+    def test_cortado_e_parcial_e_sem_o_rodape_nao_fecha(self):
+        arq = C.xz()
+        r = validar_com('xz', 'XZ', arq[:len(arq) * 2 // 3])
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', len(arq) * 2 // 3))
+        r = validar_com('xz', 'XZ', arq[:-6] + bytes(300))          # o rodapé (e o "YZ") falta ou foi sobrescrito
+        self.assertEqual(r['estado'], 'parcial')
+
+    def test_indice_ou_rodape_alterado_nao_fecha(self):
+        arq = bytearray(C.xz())
+        arq[-8] ^= 0xFF                                              # tamanho de trás no rodapé
+        r = validar_com('xz', 'XZ', bytes(arq) + bytes(100))
+        self.assertEqual(r['estado'], 'parcial')
+
+    def test_lixo_ou_zeros_depois_do_cabecalho_nao_viram_achado(self):
+        arq = C.xz()
+        cab = arq[:12]
+        for resto in (A.aleatorio(9000, 3), bytes(9000)):
+            self.assertIsNone(validar_com('xz', 'XZ', cab + resto))
+        self.assertIsNone(validar_com('xz', 'XZ', arq[:6] + A.aleatorio(9000, 4)))
+        ruim = bytearray(arq)
+        ruim[8] ^= 1                                                 # CRC dos flags do cabeçalho
+        self.assertIsNone(validar_com('xz', 'XZ', bytes(ruim)))
+
+    def test_bomba_de_zeros_para_no_teto_de_saida(self):
+        import lzma
+        from recuperacao.validadores import compactado
+        bomba = lzma.compress(bytes(40 << 20), format=lzma.FORMAT_XZ, preset=1)
+        with unittest.mock.patch.object(compactado, '_ZIP_DESCOMP_MAX', 8 << 20):
+            r = validar_com('xz', 'XZ', bomba)
+        self.assertEqual(r['estado'], 'parcial')
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        confere_varredura(self, C.xz(), 'XZ', 'xz')
+
+
 if __name__ == '__main__':
     unittest.main()

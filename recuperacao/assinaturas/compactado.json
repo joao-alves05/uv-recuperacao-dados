@@ -6,6 +6,7 @@
     {"tipo": "7Z", "grupo": "compactado", "extensao": "7z", "cabecalho": "377ABCAF271C", "tamanho_max": 4294967296, "validar": "7z"},
     {"tipo": "GZ", "grupo": "compactado", "extensao": "gz", "cabecalho": "1F8B08", "tamanho_max": 4294967296, "validar": "gz"},
     {"tipo": "TAR", "grupo": "compactado", "extensao": "tar", "cabecalho": "7573746172", "cabecalho_offset": 257, "tamanho_max": 17179869184, "validar": "tar", "nota": "ustar/GNU: cabeçalhos de 512 bytes com checksum até os 2 blocos de zeros; sem eles, parcial até a última entrada inteira"},
-    {"tipo": "BZ2", "grupo": "compactado", "extensao": "bz2", "cabecalho": "425A68", "tamanho_max": 4294967296, "validar": "bz2", "nota": "bzip2: descompacta em streaming (teto de saída) conferindo os CRCs; fluxos colados valem como um; cortado ou ruim, parcial"}
+    {"tipo": "BZ2", "grupo": "compactado", "extensao": "bz2", "cabecalho": "425A68", "tamanho_max": 4294967296, "validar": "bz2", "nota": "bzip2: descompacta em streaming (teto de saída) conferindo os CRCs; fluxos colados valem como um; cortado ou ruim, parcial"},
+    {"tipo": "XZ", "grupo": "compactado", "extensao": "xz", "cabecalho": "FD377A585A00", "tamanho_max": 4294967296, "validar": "xz", "nota": "xz: cabeçalho com CRC; o fim é o rodapé YZ depois do índice, conferido ao descompactar em streaming (teto de saída e de memória); cortado ou ruim, parcial"}
   ]
 }

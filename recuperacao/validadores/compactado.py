@@ -578,3 +578,48 @@ def bz2_(j, off, limite, a):
     if r is None:
         return None
     return res(r[0], r[1], 100 if r[1] == 'bom' else 45, tipo='BZ2', extensao='bz2', grupo='compactado')
+
+
+# --- XZ ----------------------------------------------------------------------------------------------------------------------
+_XZ_MAGIA = b'\xfd7zXZ\x00'
+_XZ_MEMORIA = 1 << 28                                       # teto de memória do descompactador (o dicionário vem do arquivo)
+
+
+def _xz_membro(j, pos, fim):
+    """Um fluxo xz a partir de pos, em streaming. O liblzma confere o cabeçalho de blocos, o CRC/SHA de cada bloco, o
+    índice e o rodapé (com o "YZ"). Mesmos retornos do `_bz2_membro`."""
+    cab = j.ler(pos, 12)
+    if len(cab) < 12 or cab[:6] != _XZ_MAGIA or cab[6] or cab[7] & 0xF0 or zlib.crc32(cab[6:8]) != u32(cab, 8):
+        return 'invalido', pos, 0
+    d = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=_XZ_MEMORIA)
+    q, total = pos, 0
+    while q < fim:
+        c = j.ler(q, min(_STREAM_ENTRADA, fim - q))
+        if not c:
+            break
+        buf = c
+        while True:
+            try:
+                saida = d.decompress(buf, _ZIP_DESCOMP_BLOCO)
+            except (lzma.LZMAError, ValueError, EOFError):
+                return 'invalido', q, total
+            total += len(saida)
+            if total > _ZIP_DESCOMP_MAX:
+                return 'teto', q + len(c), total
+            if d.eof:
+                return 'ok', q + len(c) - len(d.unused_data), total
+            if d.needs_input:
+                break
+            buf = b''
+        q += len(c)
+    return 'cortado', q, total
+
+
+@validador('xz')
+def xz(j, off, limite, a):
+    """Cabeçalho (magia e CRC dos flags) conferido; o fim é o do rodapé "YZ" depois do índice, que o liblzma verifica ao
+    descompactar em streaming com teto de saída e de memória. Fluxos colados valem como um; cortado ou ruim: parcial."""
+    r = _fluxos(_xz_membro, _XZ_MAGIA, j, off, limite)
+    if r is None:
+        return None
+    return res(r[0], r[1], 100 if r[1] == 'bom' else 45, tipo='XZ', extensao='xz', grupo='compactado')
