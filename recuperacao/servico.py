@@ -215,6 +215,14 @@ def aviso_pasta_de_dados(origem):
     return AVISO_PASTA_DE_DADOS if mesma else None
 
 
+def identidade_exe():
+    """Quem é o executável que roda (só no .exe): caminho absoluto, tamanho e data de modificação. O iniciar.py calcula a
+    mesma coisa para o .exe que o usuário abriu e, se for outra, troca o serviço velho (uma cópia em iniciar.py)."""
+    caminho = os.path.abspath(sys.executable)
+    info = os.stat(caminho)
+    return {'caminho': caminho, 'tamanho': info.st_size, 'mtime_ns': info.st_mtime_ns}
+
+
 def criar_app(ctx=None):
     ctx = ctx or Contexto()
     app = Flask(__name__, static_folder=None)
@@ -282,6 +290,8 @@ def criar_app(ctx=None):
     @app.get('/api/saude')
     def saude():
         dados = {'ok': True, 'versao': config.VERSAO, 'pid': os.getpid(), 'admin': leitor.eh_administrador()}
+        if getattr(sys, 'frozen', False):
+            dados['exe'] = identidade_exe()       # o iniciar troca o serviço que roda de um .exe diferente do dele
         desafio = request.args.get('desafio')
         if desafio is not None and 0 < len(desafio) <= 100:
             # prova de identidade: só quem tem o token do arquivo calcula isto; o iniciar confere antes de entregar o token
