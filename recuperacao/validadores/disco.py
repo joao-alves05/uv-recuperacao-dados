@@ -201,3 +201,41 @@ def vhdx(j, off, limite, a):
     if fim > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(fim, 'bom', 80 if pai else 100, **extra)
+
+
+# --- VDI -------------------------------------------------------------------------------------------------------------
+_VDI_TEXTO = b'<<< Oracle VM VirtualBox Disk Image >>>\n'
+
+
+@validador('vdi')
+def vdi(j, off, limite, a):
+    """VDI: texto "<<< Oracle VM VirtualBox Disk Image >>>", assinatura 0xBEDA107F, cabeçalho de 400 bytes e o mapa de
+    blocos (uma entrada por bloco; 0xFFFFFFFF livre, 0xFFFFFFFE zerado). O fim é offsetData + blocos alocados x (bloco +
+    extra). O mapa confere: o número de entradas usadas é o de alocados e nenhum índice passa deles."""
+    h = j.ler(off, 512)
+    if len(h) < 512 or h[:len(_VDI_TEXTO)] != _VDI_TEXTO or u32(h, 64) != 0xBEDA107F or u32(h, 68) >> 16 != 1 \
+            or u32(h, 72) < 0x190 or u32(h, 76) not in (1, 2):
+        return None
+    mapa_off, dados_off = u32(h, 340), u32(h, 344)
+    setor, disco, bloco, extra_b, n_blocos, alocados = u32(h, 360), u64(h, 368), u32(h, 376), u32(h, 380), \
+        u32(h, 384), u32(h, 388)
+    if setor != 512 or not bloco or bloco & (bloco - 1) or not 1 <= n_blocos <= 1 << 24 or alocados > n_blocos \
+            or mapa_off < 512 or dados_off < mapa_off + n_blocos * 4 or disco > n_blocos * bloco:
+        return None
+    tam = dados_off + alocados * (bloco + extra_b)
+    if tam > a['tamanho_max']:
+        return None
+    extra = {'tipo': 'VDI', 'extensao': 'vdi', 'grupo': 'outro'}
+    if mapa_off + n_blocos * 4 > limite:
+        return res(limite, 'parcial', 40, **extra)
+    usados = 0
+    for v in _tabela_u32(j.ler(off + mapa_off, n_blocos * 4), n_blocos):
+        if v < 0xFFFFFFFE:
+            if v >= alocados:
+                return None
+            usados += 1
+    if usados != alocados:
+        return None
+    if tam > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(tam, 'bom', 100, **extra)

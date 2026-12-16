@@ -118,3 +118,19 @@ def vhdx(payload=2, pai=False):
     log = aleatorio(4096, 3) + bytes(MB - 4096)
     corpo = b''.join(aleatorio(3000, 40 + i) + bytes(MB - 3000) for i in range(payload))
     return bytes(tipo) + cabs + bytes(reg) + bytes(MB - 262144) + log + bytes(bat) + bytes(meta) + corpo
+
+
+# --- VDI -------------------------------------------------------------------------------------------------------------
+def vdi(bloco=8192, mapa=(0, 0xFFFFFFFF, 1, 0xFFFFFFFE), semente=1):
+    alocados = len([m for m in mapa if m < 0xFFFFFFFE])
+    h = bytearray(1024)
+    h[:64] = b'<<< Oracle VM VirtualBox Disk Image >>>\n'.ljust(64, b'\0')
+    struct.pack_into('<IIII', h, 64, 0xBEDA107F, 0x10001, 400, 1)
+    struct.pack_into('<II', h, 340, 512, 1024)
+    struct.pack_into('<I', h, 360, 512)
+    struct.pack_into('<QII', h, 368, len(mapa) * bloco, bloco, 0)
+    struct.pack_into('<II', h, 384, len(mapa), alocados)
+    h[392:408] = aleatorio(16, semente)
+    for i, m in enumerate(mapa):
+        struct.pack_into('<I', h, 512 + 4 * i, m)
+    return bytes(h) + b''.join(aleatorio(bloco, semente + i) for i in range(alocados))

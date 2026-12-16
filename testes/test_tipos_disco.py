@@ -145,5 +145,21 @@ class TestVhdx(Tipo, unittest.TestCase):
         self.assertEqual((r[0]['estado'], r[0]['pontuacao']), ('bom', 80))
 
 
+class TestVdi(Tipo, unittest.TestCase):
+    tipo, ext = 'VDI', 'vdi'
+    cabecalho_lixo = 128
+
+    def amostras(self):
+        return [M.vdi(), M.vdi(4096, (1, 0, 2, 3, 0xFFFFFFFF), 4)]
+
+    def test_mapa_com_indice_fora_dos_alocados_nao_passa(self):
+        self.assertEqual(so('VDI', M.vdi(mapa=(0, 9, 1, 0xFFFFFFFE)) + lixo(3000)), [])
+
+    def test_mapa_que_nao_soma_os_alocados_nao_passa(self):
+        a = bytearray(M.vdi())
+        struct.pack_into('<I', a, 388, 3)
+        self.assertEqual(so('VDI', bytes(a) + lixo(3000)), [])
+
+
 if __name__ == '__main__':
     unittest.main()
