@@ -2,6 +2,7 @@
   "versao": 1,
   "assinaturas": [
     {"tipo": "ISO", "grupo": "outro", "extensao": "iso", "cabecalho": "01434430303101", "cabecalho_offset": 32768, "tamanho_max": 68719476736, "validar": "iso9660", "nota": "ISO9660: PVD em 0x8000 (CD001) com campos duplos e diretorio raiz coerentes e descritores ate o terminador; tamanho = volume space size x block size"},
-    {"tipo": "VHD", "grupo": "outro", "extensao": "vhd", "cabecalho": "636F6E6563746978", "tamanho_max": 2199023255552, "validar": "vhd", "nota": "VHD dinamico/diferencial: copia do rodape conectix no inicio e BAT; o fim e o maior bloco alocado mais o rodape final. VHD fixo so tem o rodape no fim: nao da para achar o comeco pela assinatura"}
+    {"tipo": "VHD", "grupo": "outro", "extensao": "vhd", "cabecalho": "636F6E6563746978", "tamanho_max": 2199023255552, "validar": "vhd", "nota": "VHD dinamico/diferencial: copia do rodape conectix no inicio e BAT; o fim e o maior bloco alocado mais o rodape final. VHD fixo so tem o rodape no fim: nao da para achar o comeco pela assinatura"},
+    {"tipo": "VHDX", "grupo": "outro", "extensao": "vhdx", "cabecalho": "7668647866696C65", "tamanho_max": 17592186044416, "validar": "vhdx", "nota": "VHDX: cabecalhos head e tabela de regioes com CRC-32C; o fim e o maior entre regioes, log e blocos que a BAT aponta (diferencial: pontuacao 80)"}
   ]
 }

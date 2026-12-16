@@ -6,3 +6,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 |---|---|---|---|---|---|---|---|---|
 | ISO | iso | outro | 01434430303101 | 32768 |  | 68719476736 | iso9660 | ISO9660: PVD em 0x8000 (CD001) com campos duplos e diretorio raiz coerentes e descritores ate o terminador; tamanho = volume space size x block size |
 | VHD | vhd | outro | 636F6E6563746978 | 0 |  | 2199023255552 | vhd | VHD dinamico/diferencial: copia do rodape conectix no inicio e BAT; o fim e o maior bloco alocado mais o rodape final. VHD fixo so tem o rodape no fim: nao da para achar o comeco pela assinatura |
+| VHDX | vhdx | outro | 7668647866696C65 | 0 |  | 17592186044416 | vhdx | VHDX: cabecalhos head e tabela de regioes com CRC-32C; o fim e o maior entre regioes, log e blocos que a BAT aponta (diferencial: pontuacao 80) |

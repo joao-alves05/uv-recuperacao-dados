@@ -124,5 +124,26 @@ class TestVhd(Tipo, unittest.TestCase):
         self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', len(a) - 512))
 
 
+class TestVhdx(Tipo, unittest.TestCase):
+    tipo, ext = 'VHDX', 'vhdx'
+    cabecalho_lixo = 16
+
+    def amostras(self):
+        return [M.vhdx(2), M.vhdx(1)]
+
+    def corte(self, a):
+        return 3 * 1048576 + 7                 # corta dentro da região de metadados
+
+    def test_crc_do_cabecalho_errado_nao_passa(self):
+        a = bytearray(M.vhdx())
+        a[65536 + 100] ^= 1
+        a[131072 + 100] ^= 1
+        self.assertEqual(so('VHDX', bytes(a) + lixo(3000)), [])
+
+    def test_disco_diferencial_perde_pontos(self):
+        r = so('VHDX', M.vhdx(1, pai=True))
+        self.assertEqual((r[0]['estado'], r[0]['pontuacao']), ('bom', 80))
+
+
 if __name__ == '__main__':
     unittest.main()
