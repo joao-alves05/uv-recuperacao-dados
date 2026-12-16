@@ -623,3 +623,51 @@ def xz(j, off, limite, a):
     if r is None:
         return None
     return res(r[0], r[1], 100 if r[1] == 'bom' else 45, tipo='XZ', extensao='xz', grupo='compactado')
+
+
+# --- CAB (Microsoft Cabinet) ------------------------------------------------------------------------------------------------
+@validador('cab')
+def cab(j, off, limite, a):
+    """O CFHEADER traz o tamanho do cabinet (cbCabinet). Fora o cabeçalho (campos reservados em zero, versão 1.3, flags),
+    confere o CFFOLDER, a lista de CFFILE (nomes, pasta e limites) e o primeiro CFDATA. Sem como conferir os dados
+    (comprimidos): bom com pontuação 90; a mídia curta demais para o tamanho declarado: parcial."""
+    h = j.ler(off, 36)
+    if len(h) < 36 or h[:4] != b'MSCF' or u32(h, 4) or u32(h, 12) or u32(h, 20) or h[24] != 3 or h[25] != 1:
+        return None
+    tam, coff, nfold, nfiles, flags = u32(h, 8), u32(h, 16), u16(h, 26), u16(h, 28), u16(h, 30)
+    if flags & ~7 or not nfold or not nfiles or not 44 <= coff < tam or tam > a['tamanho_max']:
+        return None
+    pos, cb_pasta = 36, 0
+    if flags & 4:                                           # área reservada: tamanho do cabeçalho, de cada pasta e de cada dado
+        r = j.ler(off + 36, 4)
+        if len(r) < 4:
+            return None
+        pos, cb_pasta = 40 + u16(r, 0), r[2]
+    for bit in (1, 2):                                      # cabinet anterior / seguinte: dois textos terminados em zero cada
+        if flags & bit:
+            for _ in range(2):
+                t = j.ler(off + pos, 256)
+                z = t.find(b'\x00')
+                if z < 1 and not (z == 0 and _ == 1):       # o nome do cabinet não pode ser vazio (o do disco pode)
+                    return None
+                pos += z + 1
+    if pos + nfold * (8 + cb_pasta) > coff:
+        return None
+    f = j.ler(off + pos, 8)
+    if len(f) < 8 or not coff < u32(f, 0) < tam or u16(f, 6) & 0xF > 3:
+        return None                                         # dados antes da lista de arquivos, fora do cabinet ou compressão inválida
+    p = coff
+    for _ in range(min(nfiles, 2000)):
+        e = j.ler(off + p, 16 + 256)
+        z = e.find(b'\x00', 16)
+        if len(e) < 18 or z < 17 or any(c < 32 for c in e[16:z]) or not (u16(e, 8) < nfold or u16(e, 8) >= 0xFFFD):
+            return None
+        p += z + 1
+        if p >= tam:
+            return None
+    d = j.ler(off + u32(f, 0), 8)
+    if len(d) == 8 and (u16(d, 4) > 38912 or u16(d, 6) > 32768):
+        return None                                         # bloco de dados maior que o permitido
+    if tam > limite:
+        return res(limite, 'parcial', 50, tipo='CAB', extensao='cab', grupo='compactado')
+    return res(tam, 'bom', 90, tipo='CAB', extensao='cab', grupo='compactado')

@@ -3,6 +3,7 @@
 import bz2
 import io
 import lzma
+import struct
 import tarfile
 
 import amostras as A
@@ -36,3 +37,23 @@ def xz(dados=None, check=lzma.CHECK_CRC64):
     """Fluxo xz com um bloco (o lzma do Python não divide em vários; fluxos colados cobrem esse caso)."""
     dados = conteudo() if dados is None else dados
     return lzma.compress(dados, format=lzma.FORMAT_XZ, check=check, preset=1)
+
+
+# --- CAB -------------------------------------------------------------------------------------------------------
+def cab(arquivos=(('a.txt', 3000), ('dir/b.bin', 70000)), reserva=False, semente=17):
+    """Cabinet com uma pasta sem compressão (blocos de até 32768 bytes) e os arquivos listados."""
+    dados = b''.join(A.aleatorio(n, semente + i) for i, (_, n) in enumerate(arquivos))
+    blocos = [dados[i:i + 32768] for i in range(0, len(dados), 32768)]
+    lista, inicio = b'', 0
+    for nome, n in arquivos:
+        lista += struct.pack('<IIHHHH', n, inicio, 0, (41 << 9) | (5 << 5) | 17, 0x5000, 0x20) + nome.encode() + b'\x00'
+        inicio += n
+    extra = struct.pack('<HBB', 4, 2, 0) + bytes(4) if reserva else b''
+    cb_pasta = 2 if reserva else 0
+    coff = 36 + len(extra) + 8 + cb_pasta
+    coff_dados = coff + len(lista)
+    pasta = struct.pack('<IHH', coff_dados, len(blocos), 0) + bytes(cb_pasta)
+    corpo = b''.join(struct.pack('<IHH', 0, len(b), len(b)) + b for b in blocos)
+    tam = coff_dados + len(corpo)
+    cabecalho = struct.pack('<4sIIIIIBBHHHHH', b'MSCF', 0, tam, 0, coff, 0, 3, 1, 1, len(arquivos), 4 if reserva else 0, 1234, 0)
+    return cabecalho + extra + pasta + lista + corpo
