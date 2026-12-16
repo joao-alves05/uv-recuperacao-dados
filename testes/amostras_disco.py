@@ -63,3 +63,58 @@ def vhd(blocos_usados=4, bloco=8192, entradas=8, semente=1):
         corpo += aleatorio(bitmap + bloco, semente + i)
         prox += (bitmap + bloco) // 512
     return bytes(rod) + bytes(cab) + bytes(bat) + corpo + bytes(rod)
+
+
+# --- VHDX ------------------------------------------------------------------------------------------------------------
+_T = []
+for _i in range(256):
+    _c = _i
+    for _ in range(8):
+        _c = (_c >> 1) ^ 0x82F63B78 if _c & 1 else _c >> 1
+    _T.append(_c)
+
+
+def _crc32c(dados):
+    c = 0xFFFFFFFF
+    for b in dados:
+        c = _T[(c ^ b) & 0xFF] ^ (c >> 8)
+    return c ^ 0xFFFFFFFF
+
+
+MB = 1 << 20
+
+
+def vhdx(payload=2, pai=False):
+    g = lambda s: uuid.UUID(s).bytes_le
+    tipo = bytearray(65536)
+    tipo[:8] = b'vhdxfile'
+    tipo[8:8 + 18] = 'sintetico'.encode('utf-16-le')
+    cabs = b''
+    for seq in (7, 8):
+        c = bytearray(4096)
+        c[:4] = b'head'
+        struct.pack_into('<Q', c, 8, seq)
+        c[16:32] = aleatorio(16, seq)
+        struct.pack_into('<HHIQ', c, 64, 0, 1, MB, MB)
+        struct.pack_into('<I', c, 4, _crc32c(bytes(c)))
+        cabs += bytes(c) + bytes(65536 - 4096)
+    reg = bytearray(65536)
+    reg[:4] = b'regi'
+    struct.pack_into('<I', reg, 8, 2)
+    reg[16:32] = g('2DC27766-F623-4200-9D64-115E9BFD4A08')
+    struct.pack_into('<QII', reg, 32, 2 * MB, MB, 1)
+    reg[48:64] = g('8B7CA206-4790-4B9A-B8FE-575F050F886E')
+    struct.pack_into('<QII', reg, 64, 3 * MB, MB, 1)
+    struct.pack_into('<I', reg, 4, _crc32c(bytes(reg)))
+    meta = bytearray(MB)
+    meta[:8] = b'metadata'
+    struct.pack_into('<H', meta, 10, 1)
+    meta[32:48] = g('CAA16737-FA36-4D43-B3B6-33F0AA44E76B')
+    struct.pack_into('<III', meta, 48, 65536, 8, 4)
+    struct.pack_into('<II', meta, 65536, MB, 2 if pai else 0)
+    bat = bytearray(MB)
+    for i in range(payload):
+        struct.pack_into('<Q', bat, i * 8, (4 + i) << 20 | 6)
+    log = aleatorio(4096, 3) + bytes(MB - 4096)
+    corpo = b''.join(aleatorio(3000, 40 + i) + bytes(MB - 3000) for i in range(payload))
+    return bytes(tipo) + cabs + bytes(reg) + bytes(MB - 262144) + log + bytes(bat) + bytes(meta) + corpo

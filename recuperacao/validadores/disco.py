@@ -106,3 +106,98 @@ def vhd(j, off, limite, a):
     if r[:8] != b'conectix' or len(r) < 512 or u32(r, 64, False) != _soma_complemento(r, 64):
         return res(fim, 'parcial', 40, tipo='VHD', extensao='vhd', grupo='outro')
     return res(fim + 512, 'bom', 100, tipo='VHD', extensao='vhd', grupo='outro')
+
+
+# --- VHDX ------------------------------------------------------------------------------------------------------------
+def _crc32c_tabela():
+    t = []
+    for i in range(256):
+        c = i
+        for _ in range(8):
+            c = (c >> 1) ^ 0x82F63B78 if c & 1 else c >> 1
+        t.append(c)
+    return t
+
+
+_CRC32C = _crc32c_tabela()
+
+
+def _crc32c(dados):
+    c = 0xFFFFFFFF
+    for b in dados:
+        c = _CRC32C[(c ^ b) & 0xFF] ^ (c >> 8)
+    return c ^ 0xFFFFFFFF
+
+
+_GUID_BAT = uuid.UUID('2DC27766-F623-4200-9D64-115E9BFD4A08').bytes_le
+_GUID_METADADOS = uuid.UUID('8B7CA206-4790-4B9A-B8FE-575F050F886E').bytes_le
+_GUID_PARAMETROS = uuid.UUID('CAA16737-FA36-4D43-B3B6-33F0AA44E76B').bytes_le
+
+
+def _vhdx_cabecalho_ok(j, off, pos):
+    c = j.ler(off + pos, 4096)
+    if len(c) < 4096 or c[:4] != b'head' or u16(c, 66) != 1:
+        return None
+    if u32(c, 4) != _crc32c(c[:4] + bytes(4) + c[8:]):
+        return None
+    return c
+
+
+@validador('vhdx')
+def vhdx(j, off, limite, a):
+    """VHDX: "vhdxfile" + os dois cabeçalhos "head" (CRC-32C) em 64 KiB e 128 KiB e a tabela de regiões "regi" (CRC-32C)
+    em 192 KiB. O fim é o maior entre o fim das regiões, o do log e o dos blocos de dados que a BAT aponta (estados
+    presentes) com o tamanho de bloco da tabela de metadados. Em disco diferencial os blocos de bitmap (1 MiB) entram na
+    mesma conta, por isso a pontuação cai a 80."""
+    if j.ler(off, 8) != b'vhdxfile':
+        return None
+    cabs = [c for c in (_vhdx_cabecalho_ok(j, off, 65536), _vhdx_cabecalho_ok(j, off, 131072)) if c]
+    if not cabs:
+        return None
+    cab = max(cabs, key=lambda c: u64(c, 8))
+    reg = j.ler(off + 196608, 65536)
+    if len(reg) < 65536 or reg[:4] != b'regi' or u32(reg, 4) != _crc32c(reg[:4] + bytes(4) + reg[8:]):
+        return None
+    n = u32(reg, 8)
+    if not 1 <= n <= 2047:
+        return None
+    fim, bat, meta = 262144, None, None
+    for k in range(n):
+        e = reg[16 + 32 * k:48 + 32 * k]
+        g, o, ln = e[:16], u64(e, 16), u32(e, 24)
+        if o % 1048576 or o < 262144 or ln % 1048576 or o + ln > a['tamanho_max']:
+            return None
+        fim = max(fim, o + ln)
+        if g == _GUID_BAT:
+            bat = (o, ln)
+        elif g == _GUID_METADADOS:
+            meta = (o, ln)
+    if not bat or not meta:
+        return None
+    log_ln, log_off = u32(cab, 68), u64(cab, 72)
+    if log_ln:
+        if log_off % 1048576 or log_off < 262144 or log_off + log_ln > a['tamanho_max']:
+            return None
+        fim = max(fim, log_off + log_ln)
+    extra = {'tipo': 'VHDX', 'extensao': 'vhdx', 'grupo': 'outro'}
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    m = j.ler(off + meta[0], 65536)
+    if len(m) < 64 or m[:8] != b'metadata':
+        return None
+    bloco, pai = None, False
+    for k in range(min(u16(m, 10), 2047)):
+        e = m[32 + 32 * k:64 + 32 * k]
+        if len(e) == 32 and e[:16] == _GUID_PARAMETROS:
+            p = j.ler(off + meta[0] + u32(e, 16), 8)
+            if len(p) == 8:
+                bloco, pai = u32(p, 0), bool(u32(p, 4) & 2)
+    if not bloco or bloco % 1048576 or bloco > 256 << 20:
+        return None
+    entradas = _tabela_u64(j.ler(off + bat[0], min(bat[1], 16 << 20)), 1 << 21)
+    for v in entradas:
+        if v & 7 in (6, 7) and v >> 20:
+            fim = max(fim, (v >> 20 << 20) + bloco)
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(fim, 'bom', 80 if pai else 100, **extra)
