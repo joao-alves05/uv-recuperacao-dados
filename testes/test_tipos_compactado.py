@@ -178,5 +178,39 @@ class Xz(unittest.TestCase):
         confere_varredura(self, C.xz(), 'XZ', 'xz')
 
 
+class Cab(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_tamanho_do_cabecalho(self):
+        for reserva in (False, True):
+            arq = C.cab(reserva=reserva)
+            for depois in (bytes(9000), A.aleatorio(9000, 2)):
+                r = validar_com('cab', 'CAB', bytes(100) + arq + depois, 100)
+                self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao'], r['grupo']),
+                                 ('bom', len(arq), 'CAB', 'cab', 'compactado'), reserva)
+
+    def test_cortado_e_parcial_ate_o_fim_da_midia(self):
+        arq = C.cab()
+        for corte in (len(arq) // 2, len(arq) - 1):
+            r = validar_com('cab', 'CAB', arq[:corte])
+            self.assertEqual((r['estado'], r['tamanho']), ('parcial', corte))
+
+    def test_lixo_ou_zeros_depois_do_cabecalho_nao_viram_achado(self):
+        arq = C.cab()
+        for cab in (b'MSCF', arq[:36], arq[:44]):
+            self.assertIsNone(validar_com('cab', 'CAB', cab + A.aleatorio(9000, 3)))
+            self.assertIsNone(validar_com('cab', 'CAB', cab + bytes(9000)))
+
+    def test_campos_incoerentes_nao_viram_achado(self):
+        arq = C.cab()
+        for pos, valor in ((4, b'\x01'), (12, b'\x01'), (24, b'\x09'), (25, b'\x02'), (30, b'\x10'), (26, b'\x00\x00'),
+                           (28, b'\x00\x00'), (16, b'\x05\x00\x00\x00'), (8, b'\x10\x00\x00\x00'),
+                           (36, b'\x01\x00\x00\x00'), (36 + 6, b'\x07\x00'), (44 + 8, b'\x05\x00'), (44 + 16, b'\x00')):
+            ruim = bytearray(arq)
+            ruim[pos:pos + len(valor)] = valor
+            self.assertIsNone(validar_com('cab', 'CAB', bytes(ruim)), pos)
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        confere_varredura(self, C.cab(), 'CAB', 'cab')
+
+
 if __name__ == '__main__':
     unittest.main()
