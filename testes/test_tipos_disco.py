@@ -179,5 +179,18 @@ class TestVmdk(Tipo, unittest.TestCase):
         self.assertEqual(so('VMDK', bytes(a) + lixo(3000)), [])
 
 
+class TestQcow2(Tipo, unittest.TestCase):
+    tipo, ext = 'QCOW2', 'qcow2'
+    cabecalho_lixo = 40
+
+    def amostras(self):
+        return [M.qcow2(), M.qcow2(2, 9)]
+
+    def test_cluster_bits_fora_da_faixa_nao_passa(self):
+        a = bytearray(M.qcow2())
+        a[23] = 30
+        self.assertEqual(so('QCOW2', bytes(a) + lixo(3000)), [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -5,6 +5,7 @@
     {"tipo": "VHD", "grupo": "outro", "extensao": "vhd", "cabecalho": "636F6E6563746978", "tamanho_max": 2199023255552, "validar": "vhd", "nota": "VHD dinamico/diferencial: copia do rodape conectix no inicio e BAT; o fim e o maior bloco alocado mais o rodape final. VHD fixo so tem o rodape no fim: nao da para achar o comeco pela assinatura"},
     {"tipo": "VHDX", "grupo": "outro", "extensao": "vhdx", "cabecalho": "7668647866696C65", "tamanho_max": 17592186044416, "validar": "vhdx", "nota": "VHDX: cabecalhos head e tabela de regioes com CRC-32C; o fim e o maior entre regioes, log e blocos que a BAT aponta (diferencial: pontuacao 80)"},
     {"tipo": "VDI", "grupo": "outro", "extensao": "vdi", "cabecalho": "3C3C3C204F7261636C6520564D205669727475616C426F78204469736B20496D", "tamanho_max": 17592186044416, "validar": "vdi", "nota": "VirtualBox VDI: mapa de blocos conferido; fim = offsetData + alocados x (bloco + extra)"},
-    {"tipo": "VMDK", "grupo": "outro", "extensao": "vmdk", "cabecalho": "4B444D56", "tamanho_max": 17592186044416, "validar": "vmdk", "nota": "VMDK sparse sem compressao: fim pelos graos das tabelas; streamOptimized e descritor de texto avulso nao sao achados"}
+    {"tipo": "VMDK", "grupo": "outro", "extensao": "vmdk", "cabecalho": "4B444D56", "tamanho_max": 17592186044416, "validar": "vmdk", "nota": "VMDK sparse sem compressao: fim pelos graos das tabelas; streamOptimized e descritor de texto avulso nao sao achados"},
+    {"tipo": "QCOW2", "grupo": "outro", "extensao": "qcow2", "cabecalho": "514649FB", "tamanho_max": 17592186044416, "validar": "qcow2", "nota": "QCOW2 v2/v3: fim pelo maior cluster das tabelas L1, L2, refcount e dos dados"}
   ]
 }
