@@ -15,6 +15,10 @@ _METODOS_ZIP = frozenset([0, 8, 9, 12, 14, 93, 95, 98])
 _MIMES = {b'application/vnd.oasis.opendocument.text': ('ODT', 'documento'),
           b'application/vnd.oasis.opendocument.spreadsheet': ('ODS', 'documento'),
           b'application/vnd.oasis.opendocument.presentation': ('ODP', 'documento'),
+          b'application/vnd.oasis.opendocument.graphics': ('ODG', 'documento'),
+          b'application/vnd.oasis.opendocument.base': ('ODB', 'documento'),
+          b'application/vnd.oasis.opendocument.database': ('ODB', 'documento'),
+          b'application/vnd.adobe.indesign-idml-package': ('IDML', 'documento'),
           b'application/epub+zip': ('EPUB', 'documento')}
 
 

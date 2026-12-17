@@ -242,5 +242,37 @@ class ZipOoxmlEspecial(unittest.TestCase):
             confere_varredura(self, C.zip_com(nomes), tipo, tipo.lower(), grupo='documento')
 
 
+class ZipPeloMimetype(unittest.TestCase):
+    MIMES = {'ODG': b'application/vnd.oasis.opendocument.graphics', 'ODB': b'application/vnd.oasis.opendocument.base',
+             'IDML': b'application/vnd.adobe.indesign-idml-package', 'ODT': b'application/vnd.oasis.opendocument.text',
+             'ODS': b'application/vnd.oasis.opendocument.spreadsheet', 'EPUB': b'application/epub+zip'}
+
+    def monta(self, tipo):
+        return C.zip_com(['content.xml', 'META-INF/manifest.xml', 'dados.bin'], mimetype=self.MIMES[tipo])
+
+    def test_inteiro_e_bom_com_o_subtipo_certo(self):
+        for tipo in self.MIMES:
+            arq = self.monta(tipo)
+            r = validar_com('zip', 'ZIP', bytes(100) + arq + bytes(3000), 100)
+            self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao'], r['grupo']),
+                             ('bom', len(arq), tipo, tipo.lower(), 'documento'), tipo)
+
+    def test_mimetype_desconhecido_ou_fora_do_lugar_fica_zip(self):
+        r = validar_com('zip', 'ZIP', C.zip_com(['content.xml'], mimetype=b'application/x-qualquer-coisa'))
+        self.assertEqual(r['tipo'], 'ZIP')
+        r = validar_com('zip', 'ZIP', C.zip_com(['mimetype', 'content.xml'], mimetype=None))     # deflate, não armazenado
+        self.assertEqual(r['tipo'], 'ZIP')
+
+    def test_cortado_e_parcial_e_ainda_sabe_o_subtipo(self):
+        for tipo in ('ODG', 'ODB', 'IDML'):
+            arq = self.monta(tipo)
+            r = validar_com('zip', 'ZIP', arq[:len(arq) * 2 // 3])
+            self.assertEqual((r['estado'], r['tipo']), ('parcial', tipo), tipo)
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        for tipo in ('ODG', 'ODB', 'IDML'):
+            confere_varredura(self, self.monta(tipo), tipo, tipo.lower(), grupo='documento')
+
+
 if __name__ == '__main__':
     unittest.main()
