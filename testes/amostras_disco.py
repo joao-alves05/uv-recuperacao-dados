@@ -134,3 +134,20 @@ def vdi(bloco=8192, mapa=(0, 0xFFFFFFFF, 1, 0xFFFFFFFE), semente=1):
     for i, m in enumerate(mapa):
         struct.pack_into('<I', h, 512 + 4 * i, m)
     return bytes(h) + b''.join(aleatorio(bloco, semente + i) for i in range(alocados))
+
+
+# --- VMDK ------------------------------------------------------------------------------------------------------------
+def vmdk(graos=6, semente=1):
+    h = bytearray(512)
+    h[:4] = b'KDMV'
+    struct.pack_into('<IIQQQQ', h, 4, 1, 3, 4096, 8, 1, 20)
+    struct.pack_into('<IQQQ', h, 44, 512, 21, 26, 32)
+    h[73:77] = b'\n \r\n'
+    desc = b'# Disk DescriptorFile\nversion=1\nCID=fffffffe\ncreateType="monolithicSparse"\n'.ljust(20 * 512, b'\0')
+    gt = bytearray(2048)
+    for i in range(graos):
+        struct.pack_into('<I', gt, 4 * i, 32 + 8 * i)
+    rgd = struct.pack('<I', 22).ljust(512, b'\0')
+    gd = struct.pack('<I', 27).ljust(512, b'\0')
+    return (bytes(h) + desc + rgd + bytes(gt) + gd + bytes(gt) + bytes(512)
+            + b''.join(aleatorio(4096, semente + i) for i in range(graos)))

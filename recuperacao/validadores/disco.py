@@ -239,3 +239,47 @@ def vdi(j, off, limite, a):
     if tam > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(tam, 'bom', 100, **extra)
+
+
+# --- VMDK (sparse extent) -------------------------------------------------------------------------------------------
+@validador('vmdk')
+def vmdk(j, off, limite, a):
+    """VMDK sparse (KDMV, sem compressão): cabeçalho com capacidade, tamanho do grão (potência de 2), 512 entradas por
+    tabela, diretório de grãos (GD) e as tabelas de grãos (GT). O fim é o maior grão referenciado (setor + grão), as
+    tabelas, o diretório e o descritor. streamOptimized (grãos comprimidos) não tem tamanho calculável: não é achado.
+    O descritor de texto avulso ("# Disk DescriptorFile") não é carved: sem estrutura que diga onde acaba."""
+    h = j.ler(off, 512)
+    if len(h) < 512 or h[:4] != b'KDMV' or u32(h, 4) not in (1, 2, 3) or h[73:77] != b'\n \r\n' or u16(h, 77):
+        return None
+    cap, grao, desc_off, desc_n = u64(h, 12), u64(h, 20), u64(h, 28), u64(h, 36)
+    gtes, rgd, gd = u32(h, 44), u64(h, 48), u64(h, 56)
+    if not cap or grao < 8 or grao & (grao - 1) or gtes != 512 or cap % grao or gd in (0, 0xFFFFFFFFFFFFFFFF) \
+            or gd < 1:
+        return None
+    n_gt = -(-cap // (grao * gtes))
+    if n_gt > 1 << 16 or (gd + -(-n_gt * 4 // 512)) * 512 > a['tamanho_max']:
+        return None
+    extra = {'tipo': 'VMDK', 'extensao': 'vmdk', 'grupo': 'outro'}
+    fim = max(1, desc_off + desc_n, rgd, gd) * 512
+    fim = max(fim, (gd + -(-n_gt * 4 // 512)) * 512)
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    dir_ = _tabela_u32(j.ler(off + gd * 512, n_gt * 4), n_gt)
+    if len(dir_) < n_gt:
+        return res(limite, 'parcial', 40, **extra)
+    for g in dir_:
+        if g in (0, 1):
+            continue
+        if g < 1 or g * 512 + 2048 > a['tamanho_max']:
+            return None
+        fim = max(fim, g * 512 + 2048)
+        if fim > limite:
+            return res(limite, 'parcial', 40, **extra)
+        for s in _tabela_u32(j.ler(off + g * 512, 2048), 512):
+            if s > 1:
+                fim = max(fim, (s + grao) * 512)
+    if fim > a['tamanho_max']:
+        return None
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(fim, 'bom', 100, **extra)

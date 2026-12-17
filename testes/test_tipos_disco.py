@@ -161,5 +161,23 @@ class TestVdi(Tipo, unittest.TestCase):
         self.assertEqual(so('VDI', bytes(a) + lixo(3000)), [])
 
 
+class TestVmdk(Tipo, unittest.TestCase):
+    tipo, ext = 'VMDK', 'vmdk'
+    cabecalho_lixo = 40
+
+    def amostras(self):
+        return [M.vmdk(), M.vmdk(3, 8)]
+
+    def test_compressao_nao_vira_achado(self):
+        a = bytearray(M.vmdk())
+        a[77] = 1
+        self.assertEqual(so('VMDK', bytes(a) + lixo(3000)), [])
+
+    def test_terminadores_de_linha_do_cabecalho_errados_nao_passam(self):
+        a = bytearray(M.vmdk())
+        a[75] = 0x20
+        self.assertEqual(so('VMDK', bytes(a) + lixo(3000)), [])
+
+
 if __name__ == '__main__':
     unittest.main()
