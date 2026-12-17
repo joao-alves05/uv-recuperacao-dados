@@ -212,5 +212,35 @@ class Cab(unittest.TestCase):
         confere_varredura(self, C.cab(), 'CAB', 'cab')
 
 
+class ZipOoxmlEspecial(unittest.TestCase):
+    def test_inteiro_e_bom_com_o_subtipo_certo(self):
+        for tipo, nomes in C.OOXML.items():
+            arq = C.zip_com(nomes)
+            r = validar_com('zip', 'ZIP', bytes(100) + arq + bytes(3000), 100)
+            self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao'], r['grupo']),
+                             ('bom', len(arq), tipo, tipo.lower(), 'documento'), tipo)
+
+    def test_os_tres_comuns_continuam_iguais(self):
+        for tipo, pasta in (('DOCX', 'word/document.xml'), ('XLSX', 'xl/workbook.xml'), ('PPTX', 'ppt/presentation.xml')):
+            r = validar_com('zip', 'ZIP', C.zip_com(['[Content_Types].xml', pasta]))
+            self.assertEqual((r['tipo'], r['grupo']), (tipo, 'documento'))
+
+    def test_cortado_e_parcial_e_ainda_sabe_o_subtipo(self):
+        for tipo, nomes in C.OOXML.items():
+            arq = C.zip_com(nomes)
+            r = validar_com('zip', 'ZIP', arq[:len(arq) // 2 + 300])
+            self.assertEqual((r['estado'], r['tipo']), ('parcial', tipo), tipo)
+            self.assertLess(r['tamanho'], len(arq) // 2 + 300)
+
+    def test_lixo_ou_zeros_depois_do_cabecalho_nao_viram_achado(self):
+        arq = C.zip_com(C.OOXML['XLSB'])
+        self.assertIsNone(validar_com('zip', 'ZIP', arq[:4] + A.aleatorio(9000, 3)))
+        self.assertIsNone(validar_com('zip', 'ZIP', arq[:4] + bytes(9000)))
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        for tipo, nomes in C.OOXML.items():
+            confere_varredura(self, C.zip_com(nomes), tipo, tipo.lower(), grupo='documento')
+
+
 if __name__ == '__main__':
     unittest.main()

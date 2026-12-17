@@ -5,6 +5,7 @@ import lzma
 import zlib
 
 from ._base import (res, u16, u32, u64, _data)
+from ._ganchos import ZIP_SUBTIPOS, zip_subtipo
 from ._registro import validador
 
 
@@ -170,8 +171,28 @@ def _nota_nao_conferido(puladas):
     return 'dados de %d entradas não conferidos (%s)' % (len(puladas), ', '.join(motivos))
 
 
+@zip_subtipo
+def _zip_ooxml_especial(j, off, nomes):
+    """Subtipos do pacote Open XML que o `[Content_Types].xml` e a pasta word/xl/ppt não separam: XLSB (livro binário),
+    VSDX (Visio) e XPS/OXPS (documento de página fixa). Vão antes do teste de pasta, que chamaria XLSB de XLSX."""
+    s = set(nomes)
+    if '[Content_Types].xml' not in s:
+        return None
+    if 'xl/workbook.bin' in s:
+        return 'XLSB', 'documento'
+    if 'visio/document.xml' in s:
+        return 'VSDX', 'documento'
+    if any(n.endswith(('.fdseq', '.fpage')) for n in nomes):
+        return 'XPS', 'documento'
+    return None
+
+
 def _tipo_zip(j, off, nomes):
     nomes = [n.decode('utf-8', 'replace') for n in nomes]
+    for subtipo in ZIP_SUBTIPOS:                            # ganchos: cada família de subtipo se registra em _ganchos
+        achou = subtipo(j, off, nomes)
+        if achou:
+            return achou
     s = set(nomes)
     if '[Content_Types].xml' in s:
         for pref, t in (('word/', 'DOCX'), ('xl/', 'XLSX'), ('ppt/', 'PPTX')):

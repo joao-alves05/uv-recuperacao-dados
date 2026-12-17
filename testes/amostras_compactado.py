@@ -57,3 +57,19 @@ def cab(arquivos=(('a.txt', 3000), ('dir/b.bin', 70000)), reserva=False, semente
     tam = coff_dados + len(corpo)
     cabecalho = struct.pack('<4sIIIIIBBHHHHH', b'MSCF', 0, tam, 0, coff, 0, 3, 1, 1, len(arquivos), 4 if reserva else 0, 1234, 0)
     return cabecalho + extra + pasta + lista + corpo
+
+
+# --- subtipos de ZIP ---------------------------------------------------------------------------------------------
+def zip_com(nomes, mimetype=None, semente=23):
+    """ZIP com as entradas `nomes` (conteúdo aleatório de ~1500 bytes cada; o `[Content_Types].xml` é texto pequeno).
+    Com `mimetype`, a primeira entrada é o `mimetype` armazenado sem compressão, como nos formatos OpenDocument."""
+    import zipfile
+    entradas = [(n, b'<Types/>' if n == '[Content_Types].xml' else A.aleatorio(1500, semente + i)) for i, n in enumerate(nomes)]
+    if mimetype is not None:
+        return A._zip([('mimetype', mimetype)] + entradas, comp=zipfile.ZIP_STORED)
+    return A._zip(entradas)
+
+
+OOXML = {'XLSB': ['[Content_Types].xml', 'xl/workbook.bin', 'xl/worksheets/sheet1.bin', 'docProps/app.xml'],
+         'VSDX': ['[Content_Types].xml', 'visio/document.xml', 'visio/pages/page1.xml', 'docProps/app.xml'],
+         'XPS': ['[Content_Types].xml', 'FixedDocumentSequence.fdseq', 'Documents/1/Pages/1.fpage', 'Documents/1/1.fdoc']}
