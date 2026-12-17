@@ -283,3 +283,64 @@ def vmdk(j, off, limite, a):
     if fim > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(fim, 'bom', 100, **extra)
+
+
+# --- QCOW2 -----------------------------------------------------------------------------------------------------------
+@validador('qcow2')
+def qcow2(j, off, limite, a):
+    """QCOW2: "QFI\\xfb", versão 2 ou 3, cluster_bits de 9 a 21. O fim é o maior cluster referenciado: tabela L1, tabelas
+    L2, clusters de dados, tabela de refcount e seus blocos, tabela de snapshots. Cluster comprimido conta como o cluster
+    inteiro onde começa."""
+    h = j.ler(off, 104)
+    if len(h) < 72 or h[:4] != b'QFI\xfb' or u32(h, 4, False) not in (2, 3):
+        return None
+    bits, tam_virt, cripto = u32(h, 20, False), u64(h, 24, False), u32(h, 32, False)
+    l1_n, l1_off = u32(h, 36, False), u64(h, 40, False)
+    rc_off, rc_cl, snaps = u64(h, 48, False), u32(h, 56, False), u32(h, 60, False)
+    if not 9 <= bits <= 21 or cripto > 2 or l1_off % 512 or rc_off % 512 or l1_off < 512 or rc_off < 512:
+        return None
+    cl = 1 << bits
+    if not l1_n or l1_n > 1 << 22 or tam_virt > l1_n * (cl // 8) * cl or rc_cl > 1 << 12 or snaps > 1 << 16:
+        return None
+    extra = {'tipo': 'QCOW2', 'extensao': 'qcow2', 'grupo': 'outro'}
+    mascara = ((1 << 56) - 1) & ~0x1FF
+    fim = max(cl, l1_off + l1_n * 8, rc_off + rc_cl * cl)
+    if fim > a['tamanho_max']:
+        return None
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    if rc_cl * cl > 64 << 20:
+        return None
+    rc = _tabela_u64(j.ler(off + rc_off, rc_cl * cl), rc_cl * cl // 8, True)
+    for v in rc:
+        if v:
+            fim = max(fim, (v & mascara) + cl)
+    l1 = _tabela_u64(j.ler(off + l1_off, l1_n * 8), l1_n, True)
+    if len(l1) < l1_n:
+        return res(limite, 'parcial', 40, **extra)
+    lidas = 0
+    for e in l1:
+        o = e & mascara
+        if not o:
+            continue
+        lidas += 1
+        if o % cl or o + cl > a['tamanho_max'] or lidas > 1 << 17:
+            return None
+        fim = max(fim, o + cl)
+        if fim > limite:
+            return res(limite, 'parcial', 40, **extra)
+        for d in _tabela_u64(j.ler(off + o, cl), cl // 8, True):
+            if d >> 62 & 1:
+                fim = max(fim, o + cl)                      # comprimido: conta o cluster da tabela
+            elif d & mascara:
+                fim = max(fim, (d & mascara) + cl)
+    if snaps:
+        so = u64(h, 64, False)
+        if so % 8 or so < 512:
+            return None
+        fim = max(fim, so + 40 * snaps)
+    if fim > a['tamanho_max']:
+        return None
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(fim, 'bom', 100, **extra)

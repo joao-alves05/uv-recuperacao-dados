@@ -151,3 +151,23 @@ def vmdk(graos=6, semente=1):
     gd = struct.pack('<I', 27).ljust(512, b'\0')
     return (bytes(h) + desc + rgd + bytes(gt) + gd + bytes(gt) + bytes(512)
             + b''.join(aleatorio(4096, semente + i) for i in range(graos)))
+
+
+# --- QCOW2 -----------------------------------------------------------------------------------------------------------
+def qcow2(dados=3, semente=1):
+    cl = 4096
+    h = bytearray(cl)
+    h[:4] = b'QFI\xfb'
+    struct.pack_into('>IQIIQIIQIIQ', h, 4, 3, 0, 0, 12, 2 * MB, 0, 2, cl, 0, 0, 0)
+    struct.pack_into('>Q', h, 48, 2 * cl)
+    struct.pack_into('>I', h, 56, 1)
+    struct.pack_into('>I', h, 100, 104)
+    l1 = bytearray(cl)
+    struct.pack_into('>Q', l1, 0, 1 << 63 | 4 * cl)
+    rc = bytearray(cl)
+    struct.pack_into('>Q', rc, 0, 3 * cl)
+    l2 = bytearray(cl)
+    for i in range(dados):
+        struct.pack_into('>Q', l2, 8 * i, 1 << 63 | (5 + i) * cl)
+    return (bytes(h) + bytes(l1) + bytes(rc) + aleatorio(cl, semente) + bytes(l2)
+            + b''.join(aleatorio(cl, semente + 1 + i) for i in range(dados)))
