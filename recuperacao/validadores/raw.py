@@ -3,11 +3,39 @@
 import struct
 
 from ._base import (res, u16, u32, TAM_TIPO, _exif_data)
+from ._ganchos import MARCAS_TIFF, marca_tiff
 from ._registro import validador
 
 
 # --- TIFF e RAW de câmera ---------------------------------------------------------------------------------------
-_RAW_POR_MARCA = (('NIKON', 'NEF'), ('SONY', 'ARW'))
+# Os RAW com cabeçalho TIFF comum são separados pelas tags Make (271) e Model (272) do IFD0: cada marca é um gancho
+# `marca_tiff(marca, modelo)` que devolve o tipo ou None; vale o primeiro que responder (os mais específicos vão antes).
+# Marcas e modelos abaixo vêm da especificação e da memória, sem arquivo real de câmera.
+@marca_tiff
+def _marca_nikon(marca, modelo):
+    if marca.upper().startswith('NIKON'):
+        return 'NEF'
+
+
+@marca_tiff
+def _marca_sony(marca, modelo):
+    if marca.upper().startswith('SONY'):
+        return 'ARW'
+
+
+@marca_tiff
+def _marca_pentax(marca, modelo):
+    m = marca.upper()
+    if m.startswith('PENTAX') or (m.startswith('RICOH') and 'PENTAX' in modelo.upper()):
+        return 'PEF'
+
+
+@marca_tiff
+def _marca_samsung(marca, modelo):
+    if marca.upper().startswith('SAMSUNG'):
+        return 'SRW'
+
+
 _TIFF_RAW_CAB = (b'IIRO', b'IIRS', b'MMOR', b'IIU\x00')      # ORF (Olympus, 0x4F52 ou 0x5352) e RW2 (Panasonic, 0x55)
 
 
@@ -24,7 +52,7 @@ def tiff(j, off, limite, a):
         return None
     maximo = 8
     visitados, fila = set(), [ifd0]
-    largura = altura = marca = None
+    largura = altura = marca = modelo = None
     dng = False
     truncado = False
     primeiro = True
@@ -93,6 +121,8 @@ def tiff(j, off, limite, a):
                 altura = u16(vf, 0, le) if tp == 3 else u32(vf, 0, le)
             elif tag == 271 and tp == 2 and marca is None:
                 marca = (j.ler(off + voff, min(total, 32)) if voff is not None else vf).split(b'\x00')[0].decode('latin-1')
+            elif tag == 272 and tp == 2 and modelo is None:
+                modelo = (j.ler(off + voff, min(total, 32)) if voff is not None else vf).split(b'\x00')[0].decode('latin-1')
             elif tag == 50706:
                 dng = True
         if offs and cnts and len(offs) == len(cnts):
@@ -117,7 +147,7 @@ def tiff(j, off, limite, a):
     elif dng:
         tipo = 'DNG'
     elif marca:
-        tipo = next((t for m, t in _RAW_POR_MARCA if marca.upper().startswith(m)), 'TIFF')
+        tipo = next((t for t in (f(marca, modelo or '') for f in MARCAS_TIFF) if t), 'TIFF')     # ganchos por marca
     extra = {'tipo': tipo, 'extensao': 'tif' if tipo == 'TIFF' else tipo.lower(), 'largura': largura,
              'altura': altura, 'data': data}
     if truncado:
