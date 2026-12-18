@@ -344,3 +344,35 @@ def qcow2(j, off, limite, a):
     if fim > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(fim, 'bom', 100, **extra)
+
+
+# --- WIM -------------------------------------------------------------------------------------------------------------
+@validador('wim')
+def wim(j, off, limite, a):
+    """WIM: "MSWIM\\0\\0\\0", cabeçalho de 208 bytes, versão 1.13/1.14, tabela de recursos (offset, tamanho e tamanho
+    original em 24 bytes cada). O fim é o maior offset + tamanho entre a tabela de arquivos, o XML, os metadados de boot
+    e a verificação de integridade; o XML (UTF-16, "<WIM>") é conferido."""
+    h = j.ler(off, 208)
+    if len(h) < 208 or h[:8] != b'MSWIM\0\0\0' or u32(h, 8) != 208 or u32(h, 12) not in (0x10D00, 0xE00):
+        return None
+    partes, total_partes, imagens = u16(h, 40), u16(h, 42), u32(h, 44)
+    if not 1 <= partes <= total_partes or total_partes > 1000 or imagens > 1000:
+        return None
+    recursos = []
+    for pos in (48, 72, 96, 124):
+        tam = int.from_bytes(h[pos:pos + 7], 'little')
+        o = u64(h, pos + 8)
+        if tam or o:
+            if o < 208 or o + tam > a['tamanho_max']:
+                return None
+        recursos.append((pos, o, tam))
+    tab, xml = recursos[0], recursos[1]
+    if not xml[2] or not tab[2] or tab[2] % 50 or xml[2] % 2:
+        return None
+    fim = max(o + t for _p, o, t in recursos)
+    extra = {'tipo': 'WIM', 'extensao': 'wim', 'grupo': 'outro'}
+    if xml[1] + 8 <= limite and j.ler(off + xml[1], 8) not in (b'\xff\xfe<\0W\0I\0', b'<\0W\0I\0M\0'):
+        return None
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(fim, 'bom', 100, **extra)

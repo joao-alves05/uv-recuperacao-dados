@@ -171,3 +171,21 @@ def qcow2(dados=3, semente=1):
         struct.pack_into('>Q', l2, 8 * i, 1 << 63 | (5 + i) * cl)
     return (bytes(h) + bytes(l1) + bytes(rc) + aleatorio(cl, semente) + bytes(l2)
             + b''.join(aleatorio(cl, semente + 1 + i) for i in range(dados)))
+
+
+# --- WIM -------------------------------------------------------------------------------------------------------------
+def wim(semente=1):
+    dados = aleatorio(1000, semente)
+    tab_off, tab_tam = 208 + len(dados), 150
+    xml = '<WIM><TOTALBYTES>1558</TOTALBYTES><IMAGE INDEX="1"><NAME>sintetica</NAME></IMAGE></WIM>'.encode('utf-16-le')
+    xml = (b'\xff\xfe' + xml).ljust(200, b'\0')
+    xml_off = tab_off + tab_tam
+    h = bytearray(208)
+    h[:8] = b'MSWIM\0\0\0'
+    struct.pack_into('<IIII', h, 8, 208, 0x10D00, 0, 32768)
+    h[24:40] = aleatorio(16, semente + 5)
+    struct.pack_into('<HHI', h, 40, 1, 1, 1)
+    for pos, o, t in ((48, tab_off, tab_tam), (72, xml_off, len(xml))):
+        h[pos:pos + 7] = t.to_bytes(7, 'little')
+        struct.pack_into('<QQ', h, pos + 8, o, t)
+    return bytes(h) + dados + aleatorio(tab_tam, semente + 2) + xml
