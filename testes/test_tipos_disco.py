@@ -192,5 +192,19 @@ class TestQcow2(Tipo, unittest.TestCase):
         self.assertEqual(so('QCOW2', bytes(a) + lixo(3000)), [])
 
 
+class TestWim(Tipo, unittest.TestCase):
+    tipo, ext = 'WIM', 'wim'
+    cabecalho_lixo = 40
+
+    def amostras(self):
+        return [M.wim(), M.wim(4)]
+
+    def test_xml_que_nao_e_utf16_wim_nao_passa(self):
+        a = bytearray(M.wim())
+        i = a.index(b'\xff\xfe<\0W')
+        a[i:i + 8] = lixo(8, 8)
+        self.assertEqual(so('WIM', bytes(a) + lixo(3000)), [])
+
+
 if __name__ == '__main__':
     unittest.main()
