@@ -191,6 +191,21 @@ def _zip_ooxml_especial(j, off, nomes):
     return None
 
 
+@zip_subtipo
+def _zip_iwork(j, off, nomes):
+    """iWork atual (Pages, Numbers, Keynote): pacote com Index/Document.iwa. Pelos nomes das entradas, de memória e sem
+    arquivo real: Index/CalculationEngine.iwa só existe no Numbers e Index/Slide*.iwa só no Keynote; o resto é Pages. O
+    formato antigo (index.xml) não traz o aplicativo nos nomes e fica ZIP."""
+    s = set(nomes)
+    if 'Index/Document.iwa' not in s:
+        return None
+    if 'Index/CalculationEngine.iwa' in s:
+        return 'NUMBERS', 'documento'
+    if any(n.startswith('Index/Slide') and n.endswith('.iwa') for n in nomes):
+        return 'KEY', 'documento'
+    return 'PAGES', 'documento'
+
+
 def _tipo_zip(j, off, nomes):
     nomes = [n.decode('utf-8', 'replace') for n in nomes]
     for subtipo in ZIP_SUBTIPOS:                            # ganchos: cada família de subtipo se registra em _ganchos

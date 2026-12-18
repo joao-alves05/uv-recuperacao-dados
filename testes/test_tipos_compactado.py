@@ -274,5 +274,32 @@ class ZipPeloMimetype(unittest.TestCase):
             confere_varredura(self, self.monta(tipo), tipo, tipo.lower(), grupo='documento')
 
 
+class ZipIwork(unittest.TestCase):
+    NOMES = {'PAGES': ['Index/Document.iwa', 'Index/DocumentStylesheet.iwa', 'Metadata/Properties.plist'],
+             'NUMBERS': ['Index/Document.iwa', 'Index/CalculationEngine.iwa', 'Index/Tables/DataList.iwa'],
+             'KEY': ['Index/Document.iwa', 'Index/Slide-1.iwa', 'Index/SlideStyles.iwa']}
+
+    def test_inteiro_e_bom_com_o_aplicativo_certo(self):
+        for tipo, nomes in self.NOMES.items():
+            arq = C.zip_com(nomes)
+            r = validar_com('zip', 'ZIP', bytes(100) + arq + bytes(3000), 100)
+            self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao'], r['grupo']),
+                             ('bom', len(arq), tipo, tipo.lower(), 'documento'), tipo)
+
+    def test_sem_document_iwa_ou_no_formato_antigo_fica_zip(self):
+        self.assertEqual(validar_com('zip', 'ZIP', C.zip_com(['Index/CalculationEngine.iwa', 'x.bin']))['tipo'], 'ZIP')
+        self.assertEqual(validar_com('zip', 'ZIP', C.zip_com(['index.xml', 'QuickLook/Thumbnail.jpg']))['tipo'], 'ZIP')
+
+    def test_cortado_e_parcial_e_ainda_sabe_o_aplicativo(self):
+        for tipo, nomes in self.NOMES.items():
+            arq = C.zip_com(nomes)
+            r = validar_com('zip', 'ZIP', arq[:len(arq) * 2 // 3])
+            self.assertEqual((r['estado'], r['tipo']), ('parcial', tipo), tipo)
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        for tipo, nomes in self.NOMES.items():
+            confere_varredura(self, C.zip_com(nomes), tipo, tipo.lower(), grupo='documento')
+
+
 if __name__ == '__main__':
     unittest.main()
