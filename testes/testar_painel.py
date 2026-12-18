@@ -815,6 +815,20 @@ def main():
         conferir('filtro de data (de / ate)', p.ev("document.querySelector('.pg-txt').textContent")==f'1 a {min(100, len(no_ano))} de {len(no_ano)}', p.ev("document.querySelector('.pg-txt').textContent"))
         p.clica('#r-limpar')
         time.sleep(.5)
+        # nota do achado (2db2f0d): aparece junto do estado so no item que tem; texto do disco entra escapado
+        def buscar_nome(nome, id_):
+            p.ev("(()=>{const i=document.querySelector('input[type=search]');i.value=%s;i.dispatchEvent(new Event('input'))})()" % json.dumps(nome))
+            # a linha ja pode estar na lista inteira: espera a busca (com espera de digitacao) encolher a lista de verdade
+            return p.espera("document.querySelectorAll('.tabela tbody tr').length<=20&&!!document.querySelector('.tabela tbody tr[data-linha=\"%d\"]')" % id_, 5)
+        n_com, n_html, n_sem = ACHADOS[5], ACHADOS[6], ACHADOS[4]
+        conferir('nota: o item que tem nota mostra o texto na linha dele',
+                 buscar_nome(n_com['nome'], n_com['id']) and p.ev("(()=>{const tr=document.querySelector('.tabela tbody tr[data-linha=\"%d\"]');const n=tr.querySelector('[data-nota]');return !!n&&n.textContent===%s&&tr.querySelector('.tag.q')!==null})()" % (n_com['id'], json.dumps(n_com['nota']))))
+        conferir('nota: texto com <b>x</b> sai escapado, sem virar elemento',
+                 buscar_nome(n_html['nome'], n_html['id']) and p.ev("(()=>{const n=document.querySelector('.tabela tbody tr[data-linha=\"%d\"] [data-nota]');return !!n&&n.textContent===%s&&n.querySelector('*')===null&&window.__xss===undefined})()" % (n_html['id'], json.dumps(n_html['nota']))))
+        conferir('nota: o item sem nota nao ganha nada',
+                 buscar_nome(n_sem['nome'], n_sem['id']) and 'nota' not in n_sem and p.ev("document.querySelectorAll('.tabela tbody tr[data-linha=\"%d\"] [data-nota]').length" % n_sem['id']) == 0)
+        p.clica('#r-limpar')
+        p.espera("document.querySelectorAll('.tabela tbody tr').length===100", 5)
 
         # selecao
         p.espera("document.querySelectorAll('.tabela tbody tr').length===100")
@@ -863,7 +877,7 @@ def main():
         dcim = [a for a in ACHADOS if a.get('caminho', '').startswith('DCIM')]
         time.sleep(.7)
         conferir('clicar numa pasta filtra os achados dela', p.ev("document.querySelector('.pg-txt').textContent")==f'1 a 100 de {len(dcim)}' and p.ev("document.querySelector('.no-linha.atual').dataset.caminho")=='DCIM')
-        conferir('achados do sistema de arquivos: caminho original e selo "Apagado"', p.ev("(()=>{const r=[...document.querySelectorAll('.tabela tbody tr')];return r.length>0&&r.every(t=>t.querySelector('.nome-cam')&&t.querySelector('.nome-cam').textContent.startsWith('DCIM')&&t.querySelector('.tag.apagado')&&t.querySelector('.tag.apagado').textContent==='Apagado')})()"))
+        conferir('achados do sistema de arquivos: caminho original e selo "Apagado"', p.ev("(()=>{const r=[...document.querySelectorAll('.tabela tbody tr')];return r.length>0&&r.every(t=>t.querySelector('.col-nome .nome-cam')&&t.querySelector('.col-nome .nome-cam').textContent.startsWith('DCIM')&&t.querySelector('.tag.apagado')&&t.querySelector('.tag.apagado').textContent==='Apagado')})()"))
         p.ev("[...document.querySelectorAll('.arvore .no-linha')].find(l=>l.dataset.caminho==='DCIM').querySelector('.no-seta').click()")
         conferir('abrir a pasta mostra as subpastas', p.espera("[...document.querySelectorAll('.arvore .no-linha')].some(l=>l.dataset.caminho==='DCIM/100CANON')"))
         p.foto('1366-resultados-arvore-claro')
@@ -882,7 +896,7 @@ def main():
         conferir('arvore volta', larg() > 100)
         p.ev("[...document.querySelectorAll('.arvore .no-nome')].find(b=>b.textContent.startsWith('Todas')).click()")
         time.sleep(.5)
-        conferir('achados pelo conteudo (sem caminho) nao levam selo "Apagado"', p.ev("(()=>{const r=[...document.querySelectorAll('.tabela tbody tr')].filter(t=>!t.querySelector('.nome-cam'));return r.length>0&&r.every(t=>!t.querySelector('.tag.apagado'))})()"))
+        conferir('achados pelo conteudo (sem caminho) nao levam selo "Apagado"', p.ev("(()=>{const r=[...document.querySelectorAll('.tabela tbody tr')].filter(t=>!t.querySelector('.col-nome .nome-cam'));return r.length>0&&r.every(t=>!t.querySelector('.tag.apagado'))})()"))
 
         # recuperar selecionados
         p.clica('.tabela tbody tr:nth-child(1) input[type=checkbox]')

@@ -690,6 +690,14 @@
       c.addEventListener('change', () => alternar(a, c.checked));
       return c;
     }
+    /* nota do arquivo (por que está parcial/ruim): texto do disco, sempre por textContent; só existe se veio preenchida */
+    function notaDe(a) {
+      if (a.nota == null || String(a.nota).trim() === '') return null;
+      const n = el('span', 'ig-meta nome-cam', String(a.nota));      // uma linha com reticências, como o caminho; o texto inteiro na dica
+      n.dataset.nota = '1';
+      n.title = String(a.nota);
+      return n;
+    }
     function selosApagado() {
       const t = el('span', 'tag apagado', 'Apagado');
       t.title = 'Este arquivo foi apagado do disco; ainda dá para tentar recuperar.';
@@ -718,6 +726,8 @@
         rc.setAttribute('aria-label', 'Recuperado');
         est.append(rc);
       }
+      const notaL = notaDe(a);
+      if (notaL) est.append(notaL);       // na mesma linha do estado, com reticências: a altura das linhas não muda
       tdE.append(est);
       tr.append(tdC, tdM, tdN, tdT, tdS, tdD, tdE);
       tr.addEventListener('click', (e) => {
@@ -739,6 +749,8 @@
       d.append(topo, miniatura(a), nome);
       if (a.caminho) { const cam = el('span', 'ig-meta nome-cam', String(a.caminho)); cam.title = String(a.caminho); d.append(cam); }
       d.append(meta);
+      const notaC = notaDe(a);
+      if (notaC) d.append(notaC);
       if (a.apagado === true) d.append(selosApagado());
       if (a.recuperado_em) d.append(el('span', 'recuperado', 'Recuperado'));
       d.addEventListener('click', (e) => {

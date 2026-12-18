@@ -144,6 +144,8 @@ def gerar_achados(n=640):
     out[1]['nome'] = '<img src=x onerror="window.__xss=6">.jpg'
     out[1]['tipo'], out[1]['grupo'] = 'JPG', 'foto'
     out[1]['estado'] = 'bom'
+    out[5]['nota'] = 'comprimido (decmpfs): a árvore de atributos está ilegível'      # só os achados de id 6 e 7 trazem nota (o 3 é o da linha com três selos)
+    out[6]['nota'] = '<b>x</b> negrito não deve virar tag'
     return out
 
 
