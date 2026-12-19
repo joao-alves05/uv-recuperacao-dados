@@ -31,6 +31,8 @@ MARCAS = {
     'ARW': [(b'SONY', b'ILCE-7M3')],
     'PEF': [(b'PENTAX Corporation', b'PENTAX K-5'), (b'RICOH IMAGING COMPANY, LTD.', b'PENTAX K-3 II')],
     'SRW': [(b'SAMSUNG', b'NX10')],
+    'NRW': [(b'NIKON', b'COOLPIX P7800')],
+    'SR2': [(b'SONY', b'DSC-R1')],
 }
 
 

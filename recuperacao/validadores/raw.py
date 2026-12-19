@@ -12,6 +12,18 @@ from ._registro import validador
 # `marca_tiff(marca, modelo)` que devolve o tipo ou None; vale o primeiro que responder (os mais específicos vão antes).
 # Marcas e modelos abaixo vêm da especificação e da memória, sem arquivo real de câmera.
 @marca_tiff
+def _marca_nikon_compacta(marca, modelo):
+    if marca.upper().startswith('NIKON') and modelo.upper().startswith('COOLPIX'):
+        return 'NRW'
+
+
+@marca_tiff
+def _marca_sony_r1(marca, modelo):
+    if marca.upper().startswith('SONY') and modelo.upper().startswith('DSC-R1'):
+        return 'SR2'                                        # o SR2 é do Cyber-shot DSC-R1; os demais Sony são ARW
+
+
+@marca_tiff
 def _marca_nikon(marca, modelo):
     if marca.upper().startswith('NIKON'):
         return 'NEF'
