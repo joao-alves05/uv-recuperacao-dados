@@ -33,6 +33,10 @@ MARCAS = {
     'SRW': [(b'SAMSUNG', b'NX10')],
     'NRW': [(b'NIKON', b'COOLPIX P7800')],
     'SR2': [(b'SONY', b'DSC-R1')],
+    'ERF': [(b'SEIKO EPSON CORP.', b'R-D1')],
+    '3FR': [(b'Hasselblad', b'H3D-39')],
+    'MOS': [(b'Leaf', b'Aptus 75')],
+    'IIQ': [(b'Phase One A/S', b'P25+')],
 }
 
 

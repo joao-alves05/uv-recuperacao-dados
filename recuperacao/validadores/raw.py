@@ -48,6 +48,30 @@ def _marca_samsung(marca, modelo):
         return 'SRW'
 
 
+@marca_tiff
+def _marca_epson(marca, modelo):
+    if marca.upper().startswith(('SEIKO EPSON', 'EPSON')):
+        return 'ERF'
+
+
+@marca_tiff
+def _marca_hasselblad(marca, modelo):
+    if marca.upper().startswith('HASSELBLAD'):
+        return '3FR'
+
+
+@marca_tiff
+def _marca_leaf(marca, modelo):
+    if marca.upper().startswith('LEAF'):
+        return 'MOS'
+
+
+@marca_tiff
+def _marca_phase_one(marca, modelo):
+    if marca.upper().startswith('PHASE ONE'):
+        return 'IIQ'
+
+
 _TIFF_RAW_CAB = (b'IIRO', b'IIRS', b'MMOR', b'IIU\x00')      # ORF (Olympus, 0x4F52 ou 0x5352) e RW2 (Panasonic, 0x55)
 
 
