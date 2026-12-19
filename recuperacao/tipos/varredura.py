@@ -105,6 +105,20 @@ def _offsets_com_nome(store, job_id):
         'SELECT offset FROM achados WHERE job_id=? AND caminho IS NOT NULL AND tamanho > 0', (job_id,))}
 
 
+def aviso_erros_internos(erros, memoria):
+    """Frase (sem maiúscula inicial, para entrar em "Concluído, mas ...") sobre trechos que o programa não conseguiu
+    conferir por erro dele, não do disco; None se não houve nenhum."""
+    partes = []
+    if erros:
+        partes.append('%d trechos não puderam ser conferidos por um erro interno do programa' % erros)
+    if memoria:
+        partes.append('%d por falta de memória' % memoria if erros else
+                      '%d trechos não puderam ser conferidos por falta de memória do computador' % memoria)
+    if not partes:
+        return None
+    return ' e '.join(partes) + '. Isso não é defeito do disco; o resultado pode estar incompleto e o registro da varredura diz onde.'
+
+
 def _aviso_lista_incompleta(motivo, op):
     texto = 'a lista pelo sistema de arquivos ficou incompleta: %s.' % motivo
     if op['modo'] == 'sistema':
@@ -272,6 +286,10 @@ def executar(job, ctrl):
                         % ('rápida' if op['modo'] == 'rapida' else 'profunda', alvo,
                            ' (a partir do byte %d da origem)' % op['offset'] if fatia else '', len(catalogo.assinaturas)))
         varredor = carving.Varredor(fatia or aberto, catalogo, op['modo'], op['bloco'])
+        varredor.registrar = ctrl.log
+        if cp:                                              # pausar e retomar não zera a conta dos erros internos
+            varredor.erros_validador = int(cp.get('erros_validador', 0))
+            varredor.erros_memoria = int(cp.get('erros_memoria', 0))
         total = achados.contar(store, job_id)
         com_nome = _offsets_com_nome(store, job_id) if op['sistema_antes'] else set()
         repetidos = 0                                       # achados do carving que já estavam na lista com nome
@@ -283,7 +301,8 @@ def executar(job, ctrl):
             store.adicionar_achados(job_id, pendentes, checkpoint={
                 'fase': 'carving', 'pos': est['pos'], 'tamanho': tamanho, 'modo': op['modo'], 'ruins': est['ruins'],
                 'sistema_antes': op['sistema_antes'], 'offset': op.get('offset', 0), 'janela': alvo,
-                'lista_incompleta': incompleta})
+                'lista_incompleta': incompleta, 'erros_validador': varredor.erros_validador,
+                'erros_memoria': varredor.erros_memoria})
             pendentes.clear()
 
         def texto():
@@ -324,7 +343,11 @@ def executar(job, ctrl):
         ctrl.evento('%d achados da busca por assinatura eram arquivos que a lista pelo sistema de arquivos já tinha '
                     '(mesmo ponto de início) e ficaram só com o nome.' % repetidos)
     if varredor.erros_validador:
-        ctrl.evento('%d candidatos foram descartados por dados fora do padrão.' % varredor.erros_validador)
+        ctrl.evento('%d candidatos foram descartados por erro interno na conferência.' % varredor.erros_validador)
+    aviso = aviso_erros_internos(varredor.erros_validador, varredor.erros_memoria)
+    if aviso:
+        ctrl.aviso_final = (ctrl.aviso_final + ' ' + aviso) if ctrl.aviso_final else aviso
+        ctrl.evento('ATENÇÃO: ' + aviso)
     if est['ruins']:
         ctrl.evento('%d setores não puderam ser lidos e foram tratados como zeros.' % est['ruins'])
     return 'concluido'

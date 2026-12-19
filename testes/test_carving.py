@@ -335,7 +335,7 @@ class TestDadoMalucoNaoDerrubaAVarredura(unittest.TestCase):
             self.assertEqual(v.erros_validador, 0)
 
     def test_qualquer_excecao_do_validador_vira_candidato_descartado(self):
-        for erro in (OSError(22, 'Invalid argument'), OverflowError('timestamp'), RuntimeError('bug'), ZeroDivisionError()):
+        for erro in (OverflowError('timestamp'), RuntimeError('bug'), ZeroDivisionError()):   # OSError: test_erros_validador
             cat = carving.carregar()
             for a in cat.assinaturas:
                 if a['tipo'] == 'GIF':

@@ -258,6 +258,10 @@ class Varredor:
         self.deslocamento = getattr(leitor, 'deslocamento', 0)     # Fatia: onde a janela começa na origem
         self.livre = 0              # nada abaixo desta posição pode começar um achado (já está dentro de um)
         self.erros_validador = 0    # validador que levantou exceção (bug ou dado maluco): conta e segue
+        self.erros_memoria = 0      # validador sem memória (MemoryError): conta à parte e vai para o log
+        self.registrar = None       # quem recebe as linhas de log (texto); None = não registra
+        self._ruins_validador = 0   # OSError dentro de um validador: entra na conta dos setores ilegíveis do próximo bloco
+        self._logados = set()       # validadores que já tiveram o primeiro erro registrado
         self.trabalhadores = self._escolher(trabalhadores)
         self.segundo_plano = 'nenhum'      # 'threads' | 'processos' | 'nenhum' (o que ficou em uso)
 
@@ -286,9 +290,25 @@ class Varredor:
             return None
         try:
             return a['_funcao'](self.janela, inicio, limite, a)
-        except Exception:                      # dado alheio nunca derruba a varredura (nem a retomada, que bateria no mesmo ponto)
-            self.erros_validador += 1
+        except OSError:                        # a origem falhou no meio da conferência: é erro de leitura, não do validador
+            self._ruins_validador += 1
             return None
+        except MemoryError:                    # falta de memória não é "dado maluco": conta à parte e fica no log
+            self.erros_memoria += 1
+            self._log('Memória insuficiente ao conferir %s no byte %d.' % (a['tipo'], inicio + self.deslocamento))
+            return None
+        except Exception as e:                 # dado alheio nunca derruba a varredura (nem a retomada, que bateria no mesmo ponto)
+            self.erros_validador += 1
+            nome = a.get('validar') or 'generico'
+            if nome not in self._logados:      # só o primeiro de cada validador, para não inundar o log
+                self._logados.add(nome)
+                self._log('Erro interno no validador %s (%s) no byte %d: %s.'
+                          % (nome, a['tipo'], inicio + self.deslocamento, type(e).__name__))
+            return None
+
+    def _log(self, texto):
+        if self.registrar is not None:
+            self.registrar(texto)
 
     def _aparar(self, inicio, r):
         """Um achado `parcial` (começo válido, resto desconhecido) não pode engolir um arquivo inteiro que começa dentro
@@ -402,6 +422,7 @@ class Varredor:
                 pos = max(pos + n, self.livre)
                 if self.modo == 'rapida':
                     pos = -(-pos // self.setor) * self.setor
+                ruins, self._ruins_validador = ruins + self._ruins_validador, 0
                 yield min(pos, tam), achados, ruins
         finally:
             presas = encerrar_pool(pool) if pool is not None else False
