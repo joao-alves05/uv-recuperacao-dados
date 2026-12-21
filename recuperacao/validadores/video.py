@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Validadores de vídeo: caixas ISO (MP4, MOV, HEIC, CR3, 3GP), MKV/WebM e MPEG-TS (TS, MTS)."""
+"""Validadores de vídeo: caixas ISO (MP4, MOV, HEIC, CR3, 3GP), MKV/WebM, MPEG-TS (TS, MTS), ASF, FLV, MPEG-PS e SWF."""
+import lzma
+import zlib
+
 from ._base import (res, u16, u32, u64, _data)
 from ._ganchos import MARCAS_ISO
 from ._registro import validador
@@ -427,3 +430,165 @@ def mpg(j, off, limite, a):
     if pos >= limite or pos % 2048 == 0:                  # a mídia acabou, ou parou num limite de setor de DVD
         return res(pos, 'bom', 80, **extra)
     return res(pos, 'parcial', 60, **extra)
+
+
+# --- SWF (Flash): FWS sem compressão, CWS (zlib) e ZWS (LZMA) ---------------------------------------------------------------
+_SWF_MAX_COD = 100                      # códigos de tag conhecidos vão até 93; acima disso a cadeia é lixo
+_SWF_MIN_TAGS = 3
+_SWF_BLOCO = 1 << 20
+_SWF_CABECA = 4096                      # do corpo descompactado, só estes bytes são lidos como RECT e cadeia de tags
+
+
+def _swf_rect(b):
+    """Bytes do RECT mais a taxa de quadros e o número de quadros (4), se `b` começa com um RECT plausível; senão None."""
+    if not b:
+        return None
+    nb = b[0] >> 3
+    if nb == 0 or nb > 28:
+        return None
+    n = (5 + 4 * nb + 7) // 8
+    if len(b) < n + 4:
+        return None
+    bits, total, pos, v = int.from_bytes(b[:n], 'big'), n * 8, 5, []
+    for _ in range(4):
+        x = (bits >> (total - pos - nb)) & ((1 << nb) - 1)
+        v.append(x - (1 << nb) if x >> (nb - 1) else x)
+        pos += nb
+    if v[1] <= v[0] or v[3] <= v[2] or u16(b, n + 2) == 0:
+        return None
+    return n + 4
+
+
+def _swf_tag(b, o):
+    """(código, tamanho do corpo, tamanho do cabeçalho) da tag em b[o:], None se faltam bytes, False se o código é lixo."""
+    if o + 2 > len(b):
+        return None
+    h = u16(b, o)
+    cod, ln, cab = h >> 6, h & 0x3F, 2
+    if cod > _SWF_MAX_COD:
+        return False
+    if ln == 0x3F:
+        if o + 6 > len(b):
+            return None
+        ln, cab = u32(b, o + 2), 6
+    return cod, ln, cab
+
+
+def _swf_cadeia_inicial(corpo):
+    """Cadeia de tags dentro dos primeiros bytes descompactados (`corpo`): True se o RECT é plausível e as primeiras tags
+    encadeiam (até acabar a janela lida). Serve de prova de que o fluxo descompactado é mesmo um SWF."""
+    pos = _swf_rect(corpo)
+    if pos is None:
+        return False
+    tags = 0
+    while True:
+        t = _swf_tag(corpo, pos)
+        if t is False:
+            return False
+        if t is None:
+            return tags >= 1
+        cod, ln, cab = t
+        if cod == 0:
+            return tags >= 1 and ln == 0
+        pos += cab + ln
+        tags += 1
+        if pos > len(corpo):
+            return tags >= 1
+
+
+@validador('swf')
+def swf(j, off, limite, a):
+    """SWF. FWS: FileLength (tamanho total) no cabeçalho e cadeia de tags até a End exatamente no fim. CWS: depois dos 8
+    bytes vem um fluxo zlib que tem de descompactar em FileLength-8 bytes (o adler32 confere); ZWS: 4 bytes de tamanho
+    compactado, 5 de propriedades LZMA e os dados, que descompactam em FileLength-8 bytes. Cortado sai `parcial`."""
+    h = j.ler(off, 8)
+    if len(h) < 8 or h[:3] not in (b'FWS', b'CWS', b'ZWS') or not 1 <= h[3] <= 60:
+        return None
+    total = u32(h, 4)
+    if total < 20 or total > a['tamanho_max']:
+        return None
+    if h[0:1] == b'F':
+        return _swf_fws(j, off, limite, total)
+    if h[0:1] == b'C':
+        return _swf_comprimido(j, off, limite, total, 8, zlib.decompressobj())
+    cab = j.ler(off + 8, 9)
+    if len(cab) < 9:
+        return None
+    d = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
+    return _swf_comprimido(j, off, limite, total, 17, d, cab[4:9] + (total - 8).to_bytes(8, 'little'), u32(cab, 0))
+
+
+_SWF_EXTRA = {'tipo': 'SWF', 'extensao': 'swf', 'grupo': 'video'}
+
+
+def _swf_fws(j, off, limite, total):
+    pos = _swf_rect(j.ler(off + 8, min(64, limite - 8, total - 8)))
+    if pos is None:
+        return None
+    pos += 8
+    tags, bom = 0, False
+    for _ in range(1 << 20):
+        b = j.ler(off + pos, 6) if pos + 2 <= limite else b''
+        t = _swf_tag(b, 0)
+        if not t:
+            break
+        cod, ln, cab = t
+        if cod == 0:
+            bom = ln == 0 and pos + 2 == total and tags >= _SWF_MIN_TAGS
+            if bom:
+                pos += 2
+            break
+        novo = pos + cab + ln
+        if novo > total - 2 or novo > limite:
+            break
+        pos, tags = novo, tags + 1
+    if tags < _SWF_MIN_TAGS:
+        return None
+    return res(pos, 'bom' if bom else 'parcial', 100 if bom else 45, **_SWF_EXTRA)
+
+
+def _swf_comprimido(j, off, limite, total, ini, d, preambulo=b'', comprimido=None):
+    """CWS/ZWS: descompacta em streaming (pedaços de 1 MiB, com teto no tamanho declarado) até o fim do fluxo. `preambulo`
+    são bytes que o decodificador precisa antes dos dados (o cabeçalho LZMA de 13 bytes que o Flash não grava)."""
+    zl = not hasattr(d, 'needs_input')                  # zlib não tem needs_input; o LZMA tem
+    esperado, q, fim = total - 8, off + ini, off + limite
+    cabeca, saida, ultimos, pend = bytearray(), 0, b'', preambulo
+    while True:
+        c = j.ler(q, min(_SWF_BLOCO, fim - q)) if q < fim else b''
+        q += len(c)
+        dados, pend = pend + c, b''
+        while True:
+            try:
+                s = d.decompress(dados, _SWF_BLOCO)
+            except (zlib.error, lzma.LZMAError, EOFError, ValueError):
+                return None
+            novo = d.unconsumed_tail if zl else b''
+            saida += len(s)
+            if saida > esperado:
+                return None
+            if len(cabeca) < _SWF_CABECA:
+                cabeca += s[:_SWF_CABECA - len(cabeca)]
+            ultimos = (ultimos + s)[-2:]
+            if d.eof:
+                break
+            if zl:
+                if not s and dados and len(novo) >= len(dados):
+                    return None                              # não anda: fluxo ruim
+                if not novo:
+                    break
+                dados = novo
+            elif d.needs_input:
+                break
+            else:
+                dados = b''
+        if d.eof:
+            fim_dados = q - len(d.unused_data)
+            if comprimido is not None and off + 17 + comprimido <= q:        # ZWS: o tamanho compactado do cabeçalho
+                fim_dados = max(fim_dados, off + 17 + comprimido)
+            if saida != esperado or ultimos != b'\x00\x00' or not _swf_cadeia_inicial(bytes(cabeca)):
+                return None
+            return res(fim_dados - off, 'bom', 100, **_SWF_EXTRA)
+        if not c:                                            # os dados acabaram antes do fim do fluxo
+            if saida == 0 or not _swf_cadeia_inicial(bytes(cabeca)):
+                return None
+            return res(q - off, 'parcial', 45, **_SWF_EXTRA)

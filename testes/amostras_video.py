@@ -74,3 +74,87 @@ def vob(setores=5):
     nav = PACK2 + SISTEMA + pes(0xBF, aleatorio(980, 9)) + pes(0xBF, aleatorio(1024, 10))
     assert len(nav) == 2048
     return nav + mpg(True, setores)
+
+
+# --- SWF -------------------------------------------------------------------------------------------------------------
+def lzma_literais(dados):
+    """LZMA1 só com literais (lc=3, lp=0, pb=2) e sem marcador de fim, como o Flash grava (o tamanho vem no cabeçalho do SWF).
+    Codificador de intervalo escrito de novo, para os testes não dependerem de um arquivo real."""
+    low, rng, cache, cache_size, out = 0, 0xFFFFFFFF, 0, 1, bytearray()
+    is_match = [1024] * 16
+    literal = [1024] * (0x300 * 8)
+
+    def desloca():
+        nonlocal low, cache, cache_size
+        if low < 0xFF000000 or low >= 1 << 32:
+            carry, temp = low >> 32, cache
+            while True:
+                out.append((temp + carry) & 0xFF)
+                temp = 0xFF
+                cache_size -= 1
+                if cache_size == 0:
+                    break
+            cache = (low >> 24) & 0xFF
+        cache_size += 1
+        low = (low & 0x00FFFFFF) << 8
+
+    def bit(probs, i, b):
+        nonlocal low, rng
+        p = probs[i]
+        limite = (rng >> 11) * p
+        if b == 0:
+            rng = limite
+            probs[i] = p + ((2048 - p) >> 5)
+        else:
+            low += limite
+            rng -= limite
+            probs[i] = p - (p >> 5)
+        while rng < 1 << 24:
+            rng = (rng << 8) & 0xFFFFFFFF
+            desloca()
+
+    anterior = 0
+    for pos, byte in enumerate(dados):
+        bit(is_match, pos & 3, 0)
+        base, sim = 0x300 * (anterior >> 5), 1
+        for k in range(7, -1, -1):
+            b = (byte >> k) & 1
+            bit(literal, base + sim, b)
+            sim = (sim << 1) | b
+        anterior = byte
+    for _ in range(5):
+        desloca()
+    return bytes(out)
+
+
+def _tag_swf(cod, corpo, longa=False):
+    if len(corpo) < 63 and not longa:
+        return struct.pack('<H', cod << 6 | len(corpo)) + corpo
+    return struct.pack('<HI', cod << 6 | 0x3F, len(corpo)) + corpo
+
+
+def swf_corpo(tags=12, semente=1):
+    """Corpo descompactado de um SWF: RECT 550x400 px (em twips), taxa, número de quadros, tags variadas e a End."""
+    rect = bytes([0x78, 0x00, 0x05, 0x5F, 0x00, 0x00, 0x0F, 0xA0, 0x00])        # 15 bits: 0..11000 x 0..8000
+    corpo = bytearray(rect + struct.pack('<HH', 12 << 8, 1))
+    corpo += _tag_swf(69, struct.pack('<I', 0x08))                              # FileAttributes
+    corpo += _tag_swf(9, bytes([255, 255, 255]))                                # SetBackgroundColor
+    for i in range(tags):
+        n = 40 + i * 53 if i % 4 != 3 else 900 + i                                 # a 4ª de cada 4 passa de 62 bytes: formato longo
+        corpo += _tag_swf(12 if i % 2 else 21, bytes(n // 2) + aleatorio(n - n // 2, semente + i), longa=i % 5 == 4)
+    corpo += _tag_swf(1, b'') + _tag_swf(0, b'')
+    return bytes(corpo)
+
+
+def swf(modo='F', tags=12, versao=10, semente=1):
+    """SWF inteiro: 'F' = FWS, 'C' = CWS (zlib), 'Z' = ZWS (LZMA)."""
+    import zlib
+    corpo = swf_corpo(tags, semente)
+    total = 8 + len(corpo)
+    if modo == 'F':
+        return b'FWS' + bytes([versao]) + struct.pack('<I', total) + corpo
+    if modo == 'C':
+        return b'CWS' + bytes([versao]) + struct.pack('<I', total) + zlib.compress(corpo, 9)
+    dados = lzma_literais(corpo)
+    props = bytes([0x5D]) + struct.pack('<I', 1 << 16)
+    return b'ZWS' + bytes([versao]) + struct.pack('<I', total) + struct.pack('<I', len(dados)) + props + dados

@@ -154,5 +154,44 @@ class TestMpg(Tipo, unittest.TestCase):
         self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', 2048 * 3 + 14))
 
 
+class TestSwf(Tipo, unittest.TestCase):
+    def amostras(self):
+        return [(M.swf('F'), 'SWF', 'swf', 'video'), (M.swf('C'), 'SWF', 'swf', 'video'),
+                (M.swf('Z'), 'SWF', 'swf', 'video'), (M.swf('F', 3, 6), 'SWF', 'swf', 'video')]
+
+    def test_fws_com_file_length_maior_que_o_real_deixa_parcial_antes_da_end(self):
+        a = bytearray(M.swf('F'))
+        a[4:8] = (len(a) + 10).to_bytes(4, 'little')
+        r = [x for x in varrer(bytes(a) + lixo(3000, 8)) if x['tipo'] == 'SWF']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', len(a) - 2))
+
+    def test_cws_e_zws_com_tamanho_descompactado_errado_nao_passam(self):
+        for modo in 'CZ':
+            for delta in (-30, 30):
+                a = bytearray(M.swf(modo))
+                a[4:8] = (int.from_bytes(a[4:8], 'little') + delta).to_bytes(4, 'little')
+                self.assertEqual([x for x in varrer(bytes(a) + lixo(3000, 9)) if x['tipo'] == 'SWF'], [], (modo, delta))
+
+    def test_cws_com_o_fluxo_zlib_corrompido_nao_passa(self):
+        a = bytearray(M.swf('C'))
+        a[len(a) // 2] ^= 0x55
+        self.assertEqual([x for x in varrer(bytes(a) + lixo(3000, 9)) if x['tipo'] == 'SWF'], [])
+
+    def test_zws_acha_o_fim_pelo_fluxo_e_nao_leva_o_lixo_que_vem_depois(self):
+        a = M.swf('Z')
+        r = [x for x in varrer(lixo(1024, 3) + a + lixo(5000, 4), 'profunda') if x['tipo'] == 'SWF']
+        self.assertEqual([(x['offset'], x['tamanho'], x['estado']) for x in r], [(1024, len(a), 'bom')])
+
+    def test_so_o_cabecalho_nao_basta(self):
+        for modo in 'FCZ':
+            self.assertEqual([x for x in varrer(M.swf(modo)[:12] + bytes(3000)) if x['tipo'] == 'SWF'], [], modo)
+
+    def test_versao_fora_da_faixa_nao_passa(self):
+        for v in (0, 61, 200):
+            a = bytearray(M.swf('F'))
+            a[3] = v
+            self.assertEqual([x for x in varrer(bytes(a)) if x['tipo'] == 'SWF'], [], v)
+
+
 if __name__ == '__main__':
     unittest.main()
