@@ -1,7 +1,7 @@
 {
   "versao": 1,
   "assinaturas": [
-    {"tipo": "TIFF", "grupo": "foto", "extensao": "tif", "cabecalho": "49492A00", "tamanho_max": 268435456, "validar": "tiff", "nota": "TIFF e RAW de câmera com cabeçalho TIFF: o fim é o maior deslocamento + tamanho entre IFDs, tiras, blocos, SubIFD, EXIF e MakerNote; a marca vem do gancho marca_tiff (Make e Model): NEF, NRW (Coolpix), ARW, SR2 (DSC-R1), PEF, SRW, ERF, 3FR, MOS, IIQ; CR2 e DNG pelo cabeçalho e pela tag DNGVersion"},
+    {"tipo": "TIFF", "grupo": "foto", "extensao": "tif", "cabecalho": "49492A00", "tamanho_max": 268435456, "validar": "tiff", "nota": "TIFF e RAW de câmera com cabeçalho TIFF: o fim é o maior deslocamento + tamanho entre IFDs, tiras, blocos, SubIFD, EXIF e MakerNote; a marca vem do gancho marca_tiff (Make e Model): NEF, NRW (Coolpix), ARW, SR2 (DSC-R1), PEF, SRW, ERF, 3FR, MOS, IIQ, MEF, DCR, KDC; CR2 e DNG pelo cabeçalho e pela tag DNGVersion"},
     {"tipo": "TIFF", "grupo": "foto", "extensao": "tif", "cabecalho": "4D4D002A", "tamanho_max": 268435456, "validar": "tiff"},
     {"tipo": "ORF", "grupo": "foto", "extensao": "orf", "cabecalho": "4949524F", "tamanho_max": 268435456, "validar": "tiff"},
     {"tipo": "ORF", "grupo": "foto", "extensao": "orf", "cabecalho": "49495253", "tamanho_max": 268435456, "validar": "tiff"},

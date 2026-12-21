@@ -49,6 +49,18 @@ def _marca_samsung(marca, modelo):
 
 
 @marca_tiff
+def _marca_mamiya(marca, modelo):
+    if marca.upper().startswith('MAMIYA'):
+        return 'MEF'
+
+
+@marca_tiff
+def _marca_kodak(marca, modelo):
+    if marca.upper().startswith(('EASTMAN KODAK', 'KODAK')):
+        return 'DCR' if 'DCS' in modelo.upper() else 'KDC'     # DCS (linha profissional) = DCR; as demais = KDC
+
+
+@marca_tiff
 def _marca_epson(marca, modelo):
     if marca.upper().startswith(('SEIKO EPSON', 'EPSON')):
         return 'ERF'

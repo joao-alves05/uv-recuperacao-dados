@@ -4,7 +4,7 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 
 | Tipo | Extensão | Grupo | Cabeçalho (hex) | Offset | Rodapé (hex) | Tamanho máx. (bytes) | Validador | Nota |
 |---|---|---|---|---|---|---|---|---|
-| TIFF | tif | foto | 49492A00 | 0 |  | 268435456 | tiff | TIFF e RAW de câmera com cabeçalho TIFF: o fim é o maior deslocamento + tamanho entre IFDs, tiras, blocos, SubIFD, EXIF e MakerNote; a marca vem do gancho marca_tiff (Make e Model): NEF, NRW (Coolpix), ARW, SR2 (DSC-R1), PEF, SRW, ERF, 3FR, MOS, IIQ; CR2 e DNG pelo cabeçalho e pela tag DNGVersion |
+| TIFF | tif | foto | 49492A00 | 0 |  | 268435456 | tiff | TIFF e RAW de câmera com cabeçalho TIFF: o fim é o maior deslocamento + tamanho entre IFDs, tiras, blocos, SubIFD, EXIF e MakerNote; a marca vem do gancho marca_tiff (Make e Model): NEF, NRW (Coolpix), ARW, SR2 (DSC-R1), PEF, SRW, ERF, 3FR, MOS, IIQ, MEF, DCR, KDC; CR2 e DNG pelo cabeçalho e pela tag DNGVersion |
 | TIFF | tif | foto | 4D4D002A | 0 |  | 268435456 | tiff |  |
 | ORF | orf | foto | 4949524F | 0 |  | 268435456 | tiff |  |
 | ORF | orf | foto | 49495253 | 0 |  | 268435456 | tiff |  |

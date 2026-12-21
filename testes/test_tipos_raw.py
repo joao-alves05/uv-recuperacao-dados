@@ -37,6 +37,9 @@ MARCAS = {
     '3FR': [(b'Hasselblad', b'H3D-39')],
     'MOS': [(b'Leaf', b'Aptus 75')],
     'IIQ': [(b'Phase One A/S', b'P25+')],
+    'MEF': [(b'Mamiya-OP Co.,Ltd.', b'ZD')],
+    'DCR': [(b'EASTMAN KODAK COMPANY', b'Kodak DCS Pro 14N')],
+    'KDC': [(b'EASTMAN KODAK COMPANY', b'KODAK DC120 ZOOM DIGITAL CAMERA')],
 }
 
 
