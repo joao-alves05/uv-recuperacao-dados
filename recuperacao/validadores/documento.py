@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Validadores de documento: PDF, OLE2 (DOC, XLS, PPT) e RTF."""
+"""Validadores de documento: PDF (e AI), OLE2 (DOC, XLS, PPT, MSG, MSI, VSD, PUB, RVT), RTF, DWG, CDR, EPS/PS, INDD,
+DXF, DJVU e SKP."""
 import re
 import struct
+import uuid
 
-from ._base import (res, u16, u32, _data, _ate_zeros)
+from ._base import (res, u16, u32, u64, _data, _ate_zeros)
+from ._ganchos import OLE2_SUBTIPOS, PDF_SUBTIPOS, ole2_subtipo, pdf_subtipo, zip_subtipo
 from ._registro import validador
 
 
@@ -62,6 +65,8 @@ def pdf(j, off, limite, a):
     if ok:
         return res(fim_pdf - off, 'bom', 100, data=data)
     return res(fim_pdf - off, 'parcial', 60, data=data)
+
+
 
 
 # --- OLE2 (DOC, XLS, PPT antigos) ---------------------------------------------------------------------------------------
@@ -155,3 +160,61 @@ def rtf(j, off, limite, a):
             break
     util = _ate_zeros(j, off, fim) - off
     return res(util, 'parcial', 30) if util >= 64 else None
+
+
+# --- DWG (AutoCAD) ---------------------------------------------------------------------------------------------------
+_DWG_VERSOES = (b'AC1012', b'AC1014', b'AC1015', b'AC1018', b'AC1021', b'AC1024', b'AC1027', b'AC1032')
+_DWG_SENT_CABECALHO = bytes.fromhex('CF7B1F23FDDE38A95F7C68B84E6D335F')       # abre a seção de variáveis (R13 a R2000)
+_DWG_SENT_IMAGEM = bytes.fromhex('1F256D07D4362828 9D57CA3F9D44102B'.replace(' ', ''))
+
+
+def _dwg_decifrar(d):
+    """O bloco de 0x6C bytes do cabeçalho do R2004+ é cifrado com um gerador congruencial linear (semente 1)."""
+    semente, saida = 1, bytearray()
+    for b in d:
+        semente = (semente * 0x343FD + 0x269EC3) & 0xFFFFFFFF
+        saida.append(b ^ (semente >> 16 & 0xFF))
+    return bytes(saida)
+
+
+@validador('dwg')
+def dwg(j, off, limite, a):
+    """DWG: "AC10xx". R13 a R2000: tabela de localizadores (número, posição, tamanho) no cabeçalho; o fim é o maior
+    posição + tamanho, ou o fim da imagem de pré-visualização. R2004 em diante: o bloco cifrado em 0x80 traz "AcFssFcAJMB"
+    e o endereço do fim da última página de seção (relativo a 0x100). Esse fim do R2004+ vem da especificação, não de
+    arquivo real: pontuação 70."""
+    h = j.ler(off, 0x100)
+    if len(h) < 0x100 or h[:6] not in _DWG_VERSOES:
+        return None
+    extra = {'tipo': 'DWG', 'extensao': 'dwg', 'grupo': 'documento'}
+    if h[:6] <= b'AC1015':
+        n = u32(h, 0x15)
+        if not 3 <= n <= 6:
+            return None
+        fim, ini_dados = 0, 0x19 + 9 * n
+        for k in range(n):
+            num, pos, tam = h[0x19 + 9 * k], u32(h, 0x1A + 9 * k), u32(h, 0x1E + 9 * k)
+            if num != k or pos < ini_dados or not tam or pos + tam > a['tamanho_max']:
+                return None
+            fim = max(fim, pos + tam)
+            if k == 0 and pos + 16 <= limite and j.ler(off + pos, 16) != _DWG_SENT_CABECALHO:
+                return None
+        img = u32(h, 0x0D)
+        if img:
+            c = j.ler(off + img, 20) if img + 20 <= limite else b''
+            if c and c[:16] != _DWG_SENT_IMAGEM:
+                return None
+            if len(c) == 20:
+                fim = max(fim, img + 16 + 4 + u32(c, 16) + 16)
+        pont = 90
+    else:
+        d = _dwg_decifrar(h[0x80:0x80 + 0x6C])
+        if d[:12] != b'AcFssFcAJMB\0' or u32(d, 0x10) != 0x6C:
+            return None
+        fim = u64(d, 0x2C) + 0x100
+        if not 0x200 <= fim <= a['tamanho_max']:
+            return None
+        pont = 70
+    if fim > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(fim, 'bom', pont, **extra)

@@ -1,0 +1,73 @@
+# -*- coding: utf-8 -*-
+"""Amostras sintéticas de documento para os testes: DWG, CDR, AI, EPS/PS, INDD, OLE2 com subtipo, DXF, DJVU e SKP."""
+import io
+import random
+import struct
+import uuid
+import zipfile
+
+
+def aleatorio(n, semente=1):
+    return random.Random(semente).randbytes(n)
+
+
+def ole2(nomes, clsid=None):
+    """OLE2 com setores de 512 bytes: FAT (setor 0), diretório (setores 1 a k) e um setor de dados. `nomes` são
+    fluxos/armazenamentos da raiz; `clsid` (bytes) vai na entrada raiz."""
+    livre = 0xFFFFFFFF
+    entradas = [(u'Root Entry', 5)] + [(n, 2) for n in nomes]
+    k = -(-len(entradas) // 4)
+    cab = bytearray(512)
+    cab[0:8] = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
+    struct.pack_into('<HHHHH', cab, 24, 0x3E, 3, 0xFFFE, 9, 6)
+    struct.pack_into('<IIIIII', cab, 40, 0, 1, 1, 0, 4096, 0xFFFFFFFE)
+    struct.pack_into('<II', cab, 64, 0, 0xFFFFFFFE)
+    struct.pack_into('<I', cab, 72, 0)
+    struct.pack_into('<109I', cab, 76, 0, *([livre] * 108))
+    fat = [0xFFFFFFFD] + [i + 1 for i in range(1, k)] + [0xFFFFFFFE, 0xFFFFFFFE]
+    fat = struct.pack('<128I', *(fat + [livre] * (128 - len(fat))))
+    dire = b''
+    for i, (n, tipo) in enumerate(entradas):
+        e = bytearray(128)
+        nb = n.encode('utf-16-le') + b'\x00\x00'
+        e[0:len(nb)] = nb
+        struct.pack_into('<H', e, 64, len(nb))
+        e[66] = tipo
+        if i == 0 and clsid:
+            e[80:96] = clsid
+        dire += bytes(e)
+    dire += bytes(512 * k - len(dire))
+    return bytes(cab) + fat + dire + aleatorio(512, 15)
+
+
+# --- DWG -------------------------------------------------------------------------------------------------------------
+def dwg(versao=b'AC1015', semente=1):
+    if versao <= b'AC1015':
+        h = bytearray(0x100)
+        h[:6] = versao
+        sent_cab = bytes.fromhex('CF7B1F23FDDE38A95F7C68B84E6D335F')
+        sent_img = bytes.fromhex('1F256D07D4362828' '9D57CA3F9D44102B')
+        ini = 0x100
+        img = 0x100 + 1000 + 600 + 400
+        h[0x0D:0x11] = struct.pack('<I', img)
+        struct.pack_into('<I', h, 0x15, 3)
+        for k, (pos, tam) in enumerate(((ini, 1000), (ini + 1000, 600), (ini + 1600, 400))):
+            h[0x19 + 9 * k] = k
+            struct.pack_into('<II', h, 0x1A + 9 * k, pos, tam)
+        corpo = sent_cab + aleatorio(1000 - 16, semente) + aleatorio(600, semente + 1) + aleatorio(400, semente + 2)
+        imagem = sent_img + struct.pack('<I', 300) + aleatorio(300, semente + 3) + aleatorio(16, semente + 4)
+        return bytes(h) + corpo + imagem
+    h = bytearray(aleatorio(0x100, semente))
+    h[:6] = versao
+    h[6:0x80] = bytes(0x80 - 6)
+    d = bytearray(0x6C)
+    d[:12] = b'AcFssFcAJMB\0'
+    struct.pack_into('<I', d, 0x10, 0x6C)
+    total = 0x100 + 4000
+    struct.pack_into('<Q', d, 0x2C, total - 0x100)
+    seed, cif = 1, bytearray()
+    for b in d:
+        seed = (seed * 0x343FD + 0x269EC3) & 0xFFFFFFFF
+        cif.append(b ^ (seed >> 16 & 0xFF))
+    h[0x80:0x80 + 0x6C] = cif
+    return bytes(h) + aleatorio(4000, semente + 1)
