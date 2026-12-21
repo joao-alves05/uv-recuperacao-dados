@@ -15,3 +15,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | SWF | swf | video | 465753 | 0 |  | 268435456 | swf | Flash sem compressao (FWS): FileLength do cabecalho e cadeia de tags ate a End exatamente no fim |
 | SWF | swf | video | 435753 | 0 |  | 268435456 | swf | Flash CWS (zlib): o fluxo tem de descompactar em FileLength-8 bytes, com o adler32 conferido |
 | SWF | swf | video | 5A5753 | 0 |  | 268435456 | swf | Flash ZWS (LZMA): o fluxo tem de descompactar em FileLength-8 bytes e acabar numa tag End |
+| DAT | dat | video | 52494646 | 0 |  | 4294967296 | vcd_dat | DAT de Video CD (RIFF CDXA): data com setores de 2352 bytes, cada um com o sync 00 FF*10 00 em modo 2; o fim e o do data |

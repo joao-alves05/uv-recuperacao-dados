@@ -11,6 +11,7 @@
     {"tipo": "MPG", "grupo": "video", "extensao": "mpg", "cabecalho": "000001BA", "tamanho_max": 8589934592, "validar": "mpg", "nota": "MPEG-PS (MPG, VOB, MOD): pack com marcadores validos e 3 ou mais pacotes seguidos; o fim e o 000001B9 ou o codigo invalido; MPEG-1 ou 2 pelo pack"},
     {"tipo": "SWF", "grupo": "video", "extensao": "swf", "cabecalho": "465753", "tamanho_max": 268435456, "validar": "swf", "nota": "Flash sem compressao (FWS): FileLength do cabecalho e cadeia de tags ate a End exatamente no fim"},
     {"tipo": "SWF", "grupo": "video", "extensao": "swf", "cabecalho": "435753", "tamanho_max": 268435456, "validar": "swf", "nota": "Flash CWS (zlib): o fluxo tem de descompactar em FileLength-8 bytes, com o adler32 conferido"},
-    {"tipo": "SWF", "grupo": "video", "extensao": "swf", "cabecalho": "5A5753", "tamanho_max": 268435456, "validar": "swf", "nota": "Flash ZWS (LZMA): o fluxo tem de descompactar em FileLength-8 bytes e acabar numa tag End"}
+    {"tipo": "SWF", "grupo": "video", "extensao": "swf", "cabecalho": "5A5753", "tamanho_max": 268435456, "validar": "swf", "nota": "Flash ZWS (LZMA): o fluxo tem de descompactar em FileLength-8 bytes e acabar numa tag End"},
+    {"tipo": "DAT", "grupo": "video", "extensao": "dat", "cabecalho": "52494646", "forma": "CDXA", "tamanho_max": 4294967296, "validar": "vcd_dat", "nota": "DAT de Video CD (RIFF CDXA): data com setores de 2352 bytes, cada um com o sync 00 FF*10 00 em modo 2; o fim e o do data"}
   ]
 }

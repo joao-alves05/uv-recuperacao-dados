@@ -193,5 +193,34 @@ class TestSwf(Tipo, unittest.TestCase):
             self.assertEqual([x for x in varrer(bytes(a)) if x['tipo'] == 'SWF'], [], v)
 
 
+class TestVcdDat(Tipo, unittest.TestCase):
+    def amostras(self):
+        return [(M.vcd_dat(12), 'DAT', 'dat', 'video'), (M.vcd_dat(40, 7), 'DAT', 'dat', 'video')]
+
+    def corte(self, a):
+        return 44 + 2352 * 5 + 1000
+
+    def test_cortado_no_meio_do_setor_fica_nos_setores_inteiros(self):
+        a = M.vcd_dat(12)
+        r = [x for x in varrer(a[:44 + 2352 * 5 + 1000], 'profunda') if x['tipo'] == 'DAT']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', 44 + 2352 * 5))
+
+    def test_setor_sem_sync_no_meio_encerra_o_arquivo_parcial(self):
+        a = bytearray(M.vcd_dat(12))
+        a[44 + 2352 * 7] = 0x55
+        r = [x for x in varrer(bytes(a) + lixo(3000, 3)) if x['tipo'] == 'DAT']
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', 44 + 2352 * 7))
+
+    def test_tamanho_do_riff_incoerente_ou_sem_sync_nao_passa(self):
+        a = bytearray(M.vcd_dat(12))
+        a[4] ^= 1
+        self.assertEqual([x for x in varrer(bytes(a)) if x['tipo'] == 'DAT'], [])
+        b = bytearray(M.vcd_dat(12))
+        b[44] = 1
+        self.assertEqual([x for x in varrer(bytes(b)) if x['tipo'] == 'DAT'], [])
+        c = M.vcd_dat(12)
+        self.assertEqual([x for x in varrer(c.replace(b'CDXA', b'WAVE', 1)) if x['tipo'] == 'DAT'], [])
+
+
 if __name__ == '__main__':
     unittest.main()

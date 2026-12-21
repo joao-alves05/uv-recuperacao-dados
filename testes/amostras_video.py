@@ -158,3 +158,15 @@ def swf(modo='F', tags=12, versao=10, semente=1):
     dados = lzma_literais(corpo)
     props = bytes([0x5D]) + struct.pack('<I', 1 << 16)
     return b'ZWS' + bytes([versao]) + struct.pack('<I', total) + struct.pack('<I', len(dados)) + props + dados
+
+
+# --- DAT de VCD (RIFF/CDXA) --------------------------------------------------------------------------------------------
+def vcd_dat(setores=12, semente=1):
+    """RIFF CDXA com `setores` setores brutos de 2352 bytes (sync, cabeçalho em modo 2, subcabeçalho e dados Form 2)."""
+    corpo = b''
+    for i in range(setores):
+        cab = bytes([0, 2, i % 75, 2]) + bytes([1, 1, 0x62, 0x01]) * 2
+        corpo += b'\x00' + b'\xff' * 10 + b'\x00' + cab + aleatorio(2352 - 12 - len(cab), semente + i)
+    fmt = struct.pack('<HHH', 0, 0, 0x4115) + b'XA' + b'\x01' + bytes(7)
+    return b'RIFF' + struct.pack('<I', 36 + len(corpo)) + b'CDXAfmt ' + struct.pack('<I', 16) + fmt \
+        + b'data' + struct.pack('<I', len(corpo)) + corpo

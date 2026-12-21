@@ -592,3 +592,43 @@ def _swf_comprimido(j, off, limite, total, ini, d, preambulo=b'', comprimido=Non
             if saida == 0 or not _swf_cadeia_inicial(bytes(cabeca)):
                 return None
             return res(q - off, 'parcial', 45, **_SWF_EXTRA)
+
+
+# --- DAT de Video CD (RIFF/CDXA) ---------------------------------------------------------------------------------------------
+_CDXA_SETOR = 2352
+_CDXA_SYNC = b'\x00' + b'\xff' * 10 + b'\x00'
+_CDXA_LOTE = 32                          # setores conferidos por leitura
+
+
+@validador('vcd_dat')
+def vcd_dat(j, off, limite, a):
+    """DAT de VCD: RIFF 'CDXA' com `fmt ` de 16 bytes ('XA' no 7º) e `data` de setores brutos de 2352 bytes, cada um começando
+    pelo sync 00 FF*10 00 e em modo 2. O tamanho do RIFF tem de ser 36 + o do `data`, múltiplo de 2352. Setor sem sync encerra
+    o arquivo (parcial); o fim certo é o do `data`."""
+    h = j.ler(off, 44)
+    if (len(h) < 44 or h[:4] != b'RIFF' or h[8:16] != b'CDXAfmt ' or u32(h, 16) != 16 or h[26:28] != b'XA'
+            or h[36:40] != b'data'):
+        return None
+    dados = u32(h, 40)
+    if dados < _CDXA_SETOR or dados % _CDXA_SETOR or u32(h, 4) != 36 + dados or 44 + dados > a['tamanho_max']:
+        return None
+    setores, feitos = dados // _CDXA_SETOR, 0
+    while feitos < setores:
+        n = min(_CDXA_LOTE, setores - feitos)
+        pos = off + 44 + feitos * _CDXA_SETOR
+        if pos + _CDXA_SETOR > off + limite:
+            break
+        c = j.ler(pos, min(n * _CDXA_SETOR, off + limite - pos))
+        k = 0
+        while k < n and (k + 1) * _CDXA_SETOR <= len(c) and c[k * _CDXA_SETOR:k * _CDXA_SETOR + 12] == _CDXA_SYNC \
+                and c[k * _CDXA_SETOR + 15] == 2:
+            k += 1
+        feitos += k
+        if k < n:
+            break
+    if feitos == 0:
+        return None
+    extra = {'tipo': 'DAT', 'extensao': 'dat', 'grupo': 'video'}
+    if feitos == setores:
+        return res(44 + dados, 'bom', 100, **extra)
+    return res(44 + feitos * _CDXA_SETOR, 'parcial', 45, **extra)
