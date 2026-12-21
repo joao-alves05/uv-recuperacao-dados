@@ -632,3 +632,42 @@ def vcd_dat(j, off, limite, a):
     if feitos == setores:
         return res(44 + dados, 'bom', 100, **extra)
     return res(44 + feitos * _CDXA_SETOR, 'parcial', 45, **extra)
+
+
+# --- AEP (projeto do After Effects: RIFX big-endian, forma Egg!) ---------------------------------------------------------------
+_AEP_MIN_PEDACOS = 3
+
+
+@validador('aep')
+def aep(j, off, limite, a):
+    """AEP: 'RIFX' + tamanho em big-endian + 'Egg!', com o pedaço `head` primeiro. Os pedaços (id de 4 letras, tamanho em
+    big-endian, dados, mais 1 byte de enchimento se o tamanho é ímpar) têm de se encadear até exatamente o tamanho do RIFX.
+    Pedaço que sai do RIFX, id inválido ou mídia que acaba deixam `parcial` até o último pedaço inteiro."""
+    h = j.ler(off, 16)
+    if len(h) < 16 or h[:4] != b'RIFX' or h[8:16] != b'Egg!head':
+        return None
+    tam = u32(h, 4, False) + 8
+    if tam < 12 + 3 * 8 or tam > a['tamanho_max']:
+        return None
+    pos, pedacos = 12, 0
+    for _ in range(1 << 20):
+        if pos + 8 > tam:
+            break
+        c = j.ler(off + pos, 12)
+        if len(c) < 8 or any(not 32 <= b < 127 for b in c[:4]) or c[:4] == b'    ':
+            break
+        sz = u32(c, 4, False)
+        fim = pos + 8 + sz + (sz & 1)
+        if fim > tam or (c[:4] == b'LIST' and sz < 4):
+            break
+        if pos + 8 + sz > limite:
+            break
+        pos, pedacos = min(fim, limite), pedacos + 1
+        if fim > limite:
+            break
+    if pedacos < _AEP_MIN_PEDACOS:
+        return None
+    extra = {'tipo': 'AEP', 'extensao': 'aep', 'grupo': 'video'}
+    if pos == tam:
+        return res(tam, 'bom', 100, **extra)
+    return res(pos, 'parcial', 45, **extra)

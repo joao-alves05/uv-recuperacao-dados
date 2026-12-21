@@ -12,6 +12,7 @@
     {"tipo": "SWF", "grupo": "video", "extensao": "swf", "cabecalho": "465753", "tamanho_max": 268435456, "validar": "swf", "nota": "Flash sem compressao (FWS): FileLength do cabecalho e cadeia de tags ate a End exatamente no fim"},
     {"tipo": "SWF", "grupo": "video", "extensao": "swf", "cabecalho": "435753", "tamanho_max": 268435456, "validar": "swf", "nota": "Flash CWS (zlib): o fluxo tem de descompactar em FileLength-8 bytes, com o adler32 conferido"},
     {"tipo": "SWF", "grupo": "video", "extensao": "swf", "cabecalho": "5A5753", "tamanho_max": 268435456, "validar": "swf", "nota": "Flash ZWS (LZMA): o fluxo tem de descompactar em FileLength-8 bytes e acabar numa tag End"},
-    {"tipo": "DAT", "grupo": "video", "extensao": "dat", "cabecalho": "52494646", "forma": "CDXA", "tamanho_max": 4294967296, "validar": "vcd_dat", "nota": "DAT de Video CD (RIFF CDXA): data com setores de 2352 bytes, cada um com o sync 00 FF*10 00 em modo 2; o fim e o do data"}
+    {"tipo": "DAT", "grupo": "video", "extensao": "dat", "cabecalho": "52494646", "forma": "CDXA", "tamanho_max": 4294967296, "validar": "vcd_dat", "nota": "DAT de Video CD (RIFF CDXA): data com setores de 2352 bytes, cada um com o sync 00 FF*10 00 em modo 2; o fim e o do data"},
+    {"tipo": "AEP", "grupo": "video", "extensao": "aep", "cabecalho": "52494658", "tamanho_max": 1073741824, "validar": "aep", "nota": "After Effects (RIFX big-endian, forma Egg! e pedaco head): os pedacos se encadeiam ate exatamente o tamanho do RIFX"}
   ]
 }

@@ -170,3 +170,17 @@ def vcd_dat(setores=12, semente=1):
     fmt = struct.pack('<HHH', 0, 0, 0x4115) + b'XA' + b'\x01' + bytes(7)
     return b'RIFF' + struct.pack('<I', 36 + len(corpo)) + b'CDXAfmt ' + struct.pack('<I', 16) + fmt \
         + b'data' + struct.pack('<I', len(corpo)) + corpo
+
+
+# --- AEP (RIFX/Egg!) ------------------------------------------------------------------------------------------------------
+def aep(listas=6, semente=1):
+    """RIFX big-endian 'Egg!' com o pedaço `head`, pedaços LIST (alguns de tamanho ímpar, com o byte de enchimento) e dados."""
+    def pedaco(id_, corpo):
+        return id_ + struct.pack('>I', len(corpo)) + corpo + (b'\x00' if len(corpo) & 1 else b'')
+
+    corpo = pedaco(b'head', bytes.fromhex('0000000700000000000500000000dead'))
+    for i in range(listas):
+        interno = pedaco(b'tdb4', aleatorio(30 + i * 7, semente + i)) + pedaco(b'cdta', aleatorio(41 + i, semente + 50 + i))
+        corpo += pedaco(b'LIST', b'Fold' + interno)
+        corpo += pedaco(b'Utf8', aleatorio(100 + i * 13, semente + 90 + i))
+    return b'RIFX' + struct.pack('>I', 4 + len(corpo)) + b'Egg!' + corpo

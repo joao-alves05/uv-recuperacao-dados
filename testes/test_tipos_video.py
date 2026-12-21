@@ -222,5 +222,37 @@ class TestVcdDat(Tipo, unittest.TestCase):
         self.assertEqual([x for x in varrer(c.replace(b'CDXA', b'WAVE', 1)) if x['tipo'] == 'DAT'], [])
 
 
+class TestAep(Tipo, unittest.TestCase):
+    def amostras(self):
+        return [(M.aep(6), 'AEP', 'aep', 'video'), (M.aep(2, 5), 'AEP', 'aep', 'video'), (M.aep(25, 9), 'AEP', 'aep', 'video')]
+
+    def test_cortado_fica_no_ultimo_pedaco_inteiro(self):
+        a = M.aep(6)
+        r = [x for x in varrer(a[:len(a) // 2], 'profunda') if x['tipo'] == 'AEP']
+        self.assertEqual(r[0]['estado'], 'parcial')
+        pos, n = 12, 0
+        while pos + 8 <= len(a) // 2:                 # onde o último pedaço inteiro termina, medido de fora
+            sz = int.from_bytes(a[pos + 4:pos + 8], 'big')
+            if pos + 8 + sz > len(a) // 2:
+                break
+            pos, n = pos + 8 + sz + (sz & 1), n + 1
+        self.assertEqual(r[0]['tamanho'], pos)
+
+    def test_tamanho_do_rifx_menor_que_o_real_deixa_parcial_onde_o_pedaco_nao_cabe(self):
+        a = bytearray(M.aep(6))
+        a[4:8] = (len(a) - 8 - 60).to_bytes(4, 'big')
+        r = [x for x in varrer(bytes(a) + lixo(3000, 4)) if x['tipo'] == 'AEP']
+        self.assertEqual(r[0]['estado'], 'parcial')
+        self.assertLess(r[0]['tamanho'], len(a) - 60)
+
+    def test_forma_ou_primeiro_pedaco_errados_nao_passam(self):
+        for velho, novo in ((b'Egg!', b'Egx!'), (b'head', b'hexd')):
+            self.assertEqual([x for x in varrer(M.aep(6).replace(velho, novo, 1)) if x['tipo'] == 'AEP'], [], velho)
+
+    def test_riff_little_endian_nao_e_aep(self):
+        a = M.aep(6).replace(b'RIFX', b'RIFF', 1)
+        self.assertEqual([x for x in varrer(a) if x['tipo'] == 'AEP'], [])
+
+
 if __name__ == '__main__':
     unittest.main()
