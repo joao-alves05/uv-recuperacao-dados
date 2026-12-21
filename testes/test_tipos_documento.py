@@ -126,6 +126,17 @@ class TestCdr(Tipo, unittest.TestCase):
         self.assertEqual(so('CDR', A.avi() + A.wav()), [])
 
 
+class TestAi(Tipo, unittest.TestCase):
+    tipo, ext = 'AI', 'ai'
+
+    def amostras(self):
+        return [M.ai(), M.ai().replace(b'26.0', b'27.1')]
+
+    def test_pdf_de_outro_programa_continua_pdf(self):
+        r = varrer(M.pdf_comum() + lixo(3000))
+        self.assertEqual([x['tipo'] for x in r], ['PDF'])
+
+
 class Ole2(Tipo):
     """OLE2 com subtipo: cortado depois do diretório, para o subtipo ainda se reconhecer."""
     def corte(self, a):

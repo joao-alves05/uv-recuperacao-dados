@@ -15,8 +15,7 @@ _CONTINUA_PDF = re.compile(rb'\d+\s+\d+\s+obj|xref|trailer|startxref')
 _PDF_DATA = re.compile(rb'/CreationDate\s*\(D:(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})')
 
 
-@validador('pdf')
-def pdf(j, off, limite, a):
+def _pdf(j, off, limite, a):
     cabeca = j.ler(off, 1024)
     if not re.match(rb'%PDF-[12]\.\d', cabeca) or b'obj' not in cabeca:
         return None
@@ -67,6 +66,15 @@ def pdf(j, off, limite, a):
     return res(fim_pdf - off, 'parcial', 60, data=data)
 
 
+@validador('pdf')
+def pdf(j, off, limite, a):
+    r = _pdf(j, off, limite, a)
+    if r is not None:
+        cabeca = j.ler(off, 65536)
+        sub = next((x for x in (f(cabeca) for f in PDF_SUBTIPOS) if x), None)
+        if sub:
+            r.update(tipo=sub[0], extensao=sub[0].lower(), grupo=sub[1])
+    return r
 
 
 # --- OLE2 (DOC, XLS, PPT antigos) ---------------------------------------------------------------------------------------
@@ -252,4 +260,14 @@ def _zip_cdr(j, off, nomes):
     """CorelDRAW X5 em diante: pacote ZIP com content/riffData.cdr."""
     if 'content/riffData.cdr' in nomes:
         return 'CDR', 'documento'
+    return None
+
+
+# --- AI (Illustrator, PDF compatível) ---------------------------------------------------------------------------------
+@pdf_subtipo
+def _pdf_illustrator(cabeca):
+    """AI salvo com compatibilidade PDF: o criador (Info, XMP) é o Adobe Illustrator nos primeiros 64 KiB. Também pega PDF
+    exportado pelo Illustrator, que o próprio programa abre como AI."""
+    if b'Adobe Illustrator' in cabeca:
+        return 'AI', 'documento'
     return None

@@ -90,3 +90,17 @@ def cdr_zip(semente=1):
         z.writestr('content/riffData.cdr', aleatorio(900, semente))
         z.writestr('metadata.xml', b'<x/>')
     return b.getvalue()
+
+
+# --- AI --------------------------------------------------------------------------------------------------------------
+def ai(semente=1):
+    """PDF mínimo com o criador "Adobe Illustrator" no primeiro objeto (dicionário Info)."""
+    corpo = (b'%PDF-1.5\n1 0 obj\n<< /Creator (Adobe Illustrator 26.0) /CreationDate (D:20210517102030) >>\nendobj\n'
+             b'2 0 obj\n<< /Type /Catalog /Pages 3 0 R >>\nendobj\n3 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n')
+    xref = len(corpo)
+    corpo += b'xref\n0 4\n0000000000 65535 f \n'
+    return corpo + b'trailer\n<< /Size 4 /Root 2 0 R /Info 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % xref
+
+
+def pdf_comum():
+    return ai().replace(b'Adobe Illustrator 26.0', b'Algum Programa 1.0')
