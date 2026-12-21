@@ -337,7 +337,8 @@ class Varredor:
         return {'nome': nome_gerado(inicio + self.deslocamento, ext), 'tipo': r.get('tipo') or a['tipo'], 'grupo': r.get('grupo') or a['grupo'],
                 'extensao': ext, 'tamanho': r['tamanho'], 'offset': inicio + self.deslocamento, 'estado': r['estado'],
                 'pontuacao': r['pontuacao'], 'data': r.get('data'), 'largura': r.get('largura'),
-                'altura': r.get('altura'), 'apagado': None, **({'extents': extents} if extents else {})}
+                'altura': r.get('altura'), 'apagado': None, **({'extents': extents} if extents else {}),
+                **({'nota': r['nota']} if isinstance(r.get('nota'), str) and r['nota'] else {})}
 
     @staticmethod
     def _fim(inicio, r):
