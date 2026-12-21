@@ -218,3 +218,38 @@ def dwg(j, off, limite, a):
     if fim > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(fim, 'bom', pont, **extra)
+
+
+# --- CDR (CorelDRAW) ---------------------------------------------------------------------------------------------------
+@validador('cdr')
+def cdr(j, off, limite, a):
+    """CDR até o X4: RIFF de forma "CDR?" (o último caractere é a versão) com os pedaços encadeados até o fim declarado.
+    O X5 em diante é um ZIP e sai pelo gancho zip_subtipo (content/riffData.cdr)."""
+    h = j.ler(off, 20)
+    if len(h) < 20 or h[:4] != b'RIFF' or h[8:11] != b'CDR' or not re.match(rb'[0-9A-Za-z]', h[11:12]):
+        return None
+    tam = u32(h, 4) + 8
+    if tam < 20 or tam > a['tamanho_max'] or h[12:16] not in (b'vrsn', b'LIST', b'DISP', b'doc '):
+        return None
+    pos, alcance, validos = off + 12, min(off + tam, off + limite), 0
+    extra = {'tipo': 'CDR', 'extensao': 'cdr', 'grupo': 'documento'}
+    for _ in range(1000000):
+        if pos >= alcance - 1:
+            break
+        c = j.ler(pos, 8)
+        if len(c) < 8 or not re.fullmatch(rb'[ -~]{4}', c[:4]) or pos + 8 + u32(c, 4) > off + tam:
+            return res(pos - off, 'parcial', 40, **extra) if validos >= 2 else None     # 1 pedaço só não prova nada
+        validos += 1
+        fim_chunk = pos + 8 + u32(c, 4)
+        pos = fim_chunk + (u32(c, 4) & 1)
+    if off + tam > off + limite:
+        return res(limite, 'parcial', 50, **extra)
+    return res(tam, 'bom', 100, **extra)
+
+
+@zip_subtipo
+def _zip_cdr(j, off, nomes):
+    """CorelDRAW X5 em diante: pacote ZIP com content/riffData.cdr."""
+    if 'content/riffData.cdr' in nomes:
+        return 'CDR', 'documento'
+    return None

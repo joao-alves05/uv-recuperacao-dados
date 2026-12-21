@@ -8,3 +8,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | DOC | doc | documento | D0CF11E0A1B11AE1 | 0 |  | 268435456 | ole2 |  |
 | RTF | rtf | documento | 7B5C72746631 | 0 |  | 67108864 | rtf |  |
 | DWG | dwg | documento | 41433130 | 0 |  | 2147483648 | dwg | AutoCAD AC10xx: R13 a R2000 pelos localizadores do cabecalho; R2004+ pelo bloco cifrado em 0x80 (fim da ultima pagina, pontuacao 70, nao conferido com arquivo real) |
+| CDR | cdr | documento | 52494646 | 0 |  | 1073741824 | cdr | CorelDRAW ate o X4 (RIFF CDR?); o X5 em diante e ZIP e sai pelo gancho zip_subtipo (content/riffData.cdr) |

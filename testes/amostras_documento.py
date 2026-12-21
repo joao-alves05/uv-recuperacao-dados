@@ -71,3 +71,22 @@ def dwg(versao=b'AC1015', semente=1):
         cif.append(b ^ (seed >> 16 & 0xFF))
     h[0x80:0x80 + 0x6C] = cif
     return bytes(h) + aleatorio(4000, semente + 1)
+
+
+# --- CDR -------------------------------------------------------------------------------------------------------------
+def _chunk(tag, corpo):
+    return tag + struct.pack('<I', len(corpo)) + corpo + (b'\0' if len(corpo) & 1 else b'')
+
+
+def cdr(versao=b'CDR6', semente=1):
+    corpo = versao + _chunk(b'vrsn', b'\x06\x00') + _chunk(b'LIST', b'DISP' + aleatorio(300, semente)) \
+        + _chunk(b'LIST', b'doc ' + aleatorio(601, semente + 1)) + _chunk(b'LIST', b'page' + aleatorio(500, semente + 2))
+    return b'RIFF' + struct.pack('<I', len(corpo)) + corpo
+
+
+def cdr_zip(semente=1):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, 'w', zipfile.ZIP_STORED) as z:
+        z.writestr('content/riffData.cdr', aleatorio(900, semente))
+        z.writestr('metadata.xml', b'<x/>')
+    return b.getvalue()

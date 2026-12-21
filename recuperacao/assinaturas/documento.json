@@ -4,6 +4,7 @@
     {"tipo": "PDF", "grupo": "documento", "extensao": "pdf", "cabecalho": "25504446", "rodape": "2525454F46", "tamanho_max": 1073741824, "validar": "pdf"},
     {"tipo": "DOC", "grupo": "documento", "extensao": "doc", "cabecalho": "D0CF11E0A1B11AE1", "tamanho_max": 268435456, "validar": "ole2"},
     {"tipo": "RTF", "grupo": "documento", "extensao": "rtf", "cabecalho": "7B5C72746631", "tamanho_max": 67108864, "validar": "rtf"},
-    {"tipo": "DWG", "grupo": "documento", "extensao": "dwg", "cabecalho": "41433130", "tamanho_max": 2147483648, "validar": "dwg", "nota": "AutoCAD AC10xx: R13 a R2000 pelos localizadores do cabecalho; R2004+ pelo bloco cifrado em 0x80 (fim da ultima pagina, pontuacao 70, nao conferido com arquivo real)"}
+    {"tipo": "DWG", "grupo": "documento", "extensao": "dwg", "cabecalho": "41433130", "tamanho_max": 2147483648, "validar": "dwg", "nota": "AutoCAD AC10xx: R13 a R2000 pelos localizadores do cabecalho; R2004+ pelo bloco cifrado em 0x80 (fim da ultima pagina, pontuacao 70, nao conferido com arquivo real)"},
+    {"tipo": "CDR", "grupo": "documento", "extensao": "cdr", "cabecalho": "52494646", "forma": "CDR", "tamanho_max": 1073741824, "validar": "cdr", "nota": "CorelDRAW ate o X4 (RIFF CDR?); o X5 em diante e ZIP e sai pelo gancho zip_subtipo (content/riffData.cdr)"}
   ]
 }

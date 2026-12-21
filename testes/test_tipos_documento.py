@@ -104,6 +104,28 @@ class TestDwg(Tipo, unittest.TestCase):
         self.assertEqual(so('DWG', bytes(a) + lixo(3000)), [])
 
 
+class TestCdr(Tipo, unittest.TestCase):
+    tipo, ext = 'CDR', 'cdr'
+
+    def amostras(self):
+        return [M.cdr(b'CDR6'), M.cdr(b'CDRB', 3)]
+
+    def test_x5_em_diante_e_zip_com_riffdata(self):
+        a = M.cdr_zip()
+        r = so('CDR', a + lixo(3000))
+        self.assertEqual((r[0]['estado'], r[0]['tamanho'], r[0]['extensao']), ('bom', len(a), 'cdr'))
+
+    def test_pedaco_que_estoura_o_riff_sai_parcial(self):
+        a = bytearray(M.cdr())
+        a[338:342] = (10 ** 6).to_bytes(4, 'little')      # tamanho do 3o pedaço (o 2o LIST)
+        r = so('CDR', bytes(a) + lixo(3000))
+        self.assertEqual((r[0]['estado'], r[0]['tamanho']), ('parcial', 334))
+
+    def test_riff_de_outra_forma_nao_vira_cdr(self):
+        import amostras as A
+        self.assertEqual(so('CDR', A.avi() + A.wav()), [])
+
+
 class Ole2(Tipo):
     """OLE2 com subtipo: cortado depois do diretório, para o subtipo ainda se reconhecer."""
     def corte(self, a):
