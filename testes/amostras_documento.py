@@ -104,3 +104,13 @@ def ai(semente=1):
 
 def pdf_comum():
     return ai().replace(b'Adobe Illustrator 26.0', b'Algum Programa 1.0')
+
+
+# --- EPS -------------------------------------------------------------------------------------------------------------
+def eps(epsf=True, aninhado=False):
+    cab = b'%!PS-Adobe-3.0 EPSF-3.0\n' if epsf else b'%!PS-Adobe-3.0\n'
+    corpo = cab + b'%%Title: sintetico\n%%BoundingBox: 0 0 100 100\n%%Creator: teste\n%%EndComments\n'
+    corpo += b'newpath 0 0 moveto 100 100 lineto stroke\n' * 20
+    if aninhado:
+        corpo += b'%%BeginDocument: interno.eps\n%!PS-Adobe-3.0 EPSF-3.0\nshowpage\n%%EOF\n%%EndDocument\n'
+    return corpo + b'showpage\n%%EOF\n'

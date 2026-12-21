@@ -137,6 +137,23 @@ class TestAi(Tipo, unittest.TestCase):
         self.assertEqual([x['tipo'] for x in r], ['PDF'])
 
 
+class TestEps(Tipo, unittest.TestCase):
+    tipo, ext = 'EPS', 'eps'
+
+    def amostras(self):
+        return [M.eps(), M.eps(aninhado=True)]
+
+    def test_o_eof_de_um_documento_aninhado_nao_fecha_o_arquivo(self):
+        a = M.eps(aninhado=True)
+        r = so('EPS', a + lixo(3000))
+        self.assertEqual(r[0]['tamanho'], len(a))
+
+    def test_postscript_sem_epsf_sai_ps(self):
+        a = M.eps(epsf=False)
+        r = so('PS', a + lixo(3000))
+        self.assertEqual((r[0]['extensao'], r[0]['tamanho']), ('ps', len(a)))
+
+
 class Ole2(Tipo):
     """OLE2 com subtipo: cortado depois do diretório, para o subtipo ainda se reconhecer."""
     def corte(self, a):

@@ -271,3 +271,44 @@ def _pdf_illustrator(cabeca):
     if b'Adobe Illustrator' in cabeca:
         return 'AI', 'documento'
     return None
+
+
+# --- EPS / PS ------------------------------------------------------------------------------------------------------
+_EPS_MARCA = re.compile(rb'(?:^|[\r\n])%%(BeginDocument|EndDocument|EOF)')
+
+
+@validador('eps')
+def eps(j, off, limite, a):
+    """PostScript: "%!PS-Adobe-N.N" e cabeçalho de texto; EPS se a primeira linha traz EPSF. O fim é o primeiro %%EOF
+    fora de %%BeginDocument/%%EndDocument. Sem %%EOF, sai parcial até os zeros."""
+    cab = j.ler(off, 4096)
+    texto = cab.split(b'%%EOF')[0]                  # o que vem depois do fim não conta para o teste de texto
+    if not re.match(rb'%!PS-Adobe-[1-3]\.\d', cab) or sum(1 for b in texto if b > 126 or b < 32 and b not in b'\r\n\t\f') > len(texto) // 50:
+        return None
+    primeira = cab.split(b'\n', 1)[0].split(b'\r', 1)[0]
+    extra = {'tipo': 'EPS', 'extensao': 'eps', 'grupo': 'documento'} if b'EPSF' in primeira \
+        else {'tipo': 'PS', 'extensao': 'ps', 'grupo': 'documento'}
+    fim, pos, prof, cauda, feito = off + limite, off, 0, b'', off
+    while pos < fim:
+        c = j.ler(pos, min(1 << 20, fim - pos))
+        if not c:
+            break
+        janela, base = cauda + c, pos - len(cauda)
+        for m in _EPS_MARCA.finditer(janela):
+            if base + m.end() <= feito:
+                continue
+            nome = m.group(1)
+            if nome == b'BeginDocument':
+                prof += 1
+            elif nome == b'EndDocument':
+                prof = max(0, prof - 1)
+            elif prof == 0:
+                e = base + m.end()
+                fim_linha = j.ler(e, 2)
+                e += 2 if fim_linha == b'\r\n' else 1 if fim_linha[:1] in (b'\r', b'\n') else 0
+                return res(e - off, 'bom', 100, **extra)
+        feito = base + len(janela)
+        cauda = janela[-16:]
+        pos += len(c)
+    util = _ate_zeros(j, off, off + limite) - off
+    return res(util, 'parcial', 30, **extra) if util >= 64 else None
