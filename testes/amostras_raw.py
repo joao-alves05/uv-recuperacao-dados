@@ -26,7 +26,7 @@ def _ifd(pos, entradas, e):
     return corpo + struct.pack(e + 'I', 0) + dados
 
 
-def raw_tiff(make, model, cr2=False, tiles=False, ordem='II', strip=4000, makernote=0, ultimo='raw', semente=5):
+def raw_tiff(make, model, cr2=False, tiles=False, ordem='II', strip=4000, makernote=0, ultimo='raw', semente=5, dng=False):
     """RAW com cabeçalho TIFF. Blocos: IFD0 (Make, Model, SubIFD, EXIF), SubIFD (tiras ou blocos do sensor), EXIF
     (com MakerNote de `makernote` bytes) e os dados do sensor. `ultimo`: 'raw' deixa os dados do sensor por último;
     'exif' deixa o EXIF com o MakerNote por último (o fim do arquivo vem do MakerNote)."""
@@ -36,7 +36,7 @@ def raw_tiff(make, model, cr2=False, tiles=False, ordem='II', strip=4000, makern
 
     def montar(pa, pb, pc, pd):
         a = _ifd(ini, [(256, 3, [16]), (257, 3, [12]), (271, 2, make + b'\x00'), (272, 2, model + b'\x00'),
-                       (330, 4, [pb]), (34665, 4, [pc])], e)
+                       (330, 4, [pb]), (34665, 4, [pc])] + ([(50706, 1, [1, 4, 0, 0])] if dng else []), e)   # DNGVersion 1.4
         if tiles:
             sub = [(256, 3, [64]), (257, 3, [48]), (322, 3, [32]), (323, 3, [24]), (324, 4, [pd, pd + strip // 2]),
                    (325, 4, [strip // 2, strip - strip // 2])]

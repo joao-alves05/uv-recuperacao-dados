@@ -90,5 +90,41 @@ class MarcasRaw(unittest.TestCase):
                 self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
 
 
+class Dng(unittest.TestCase):
+    """DNG pela tag DNGVersion (50706) do IFD0: vale mesmo com Make de uma marca que tem tipo próprio."""
+
+    def test_inteiro_e_bom_com_o_tamanho_exato_em_ii_e_mm(self):
+        for ordem in ('II', 'MM'):
+            for mk, mo in ((b'Leica Camera AG', b'M10'), (b'PENTAX Corporation', b'PENTAX K-5'), (b'NIKON', b'COOLPIX A')):
+                arq = R.raw_tiff(mk, mo, ordem=ordem, dng=True)
+                r = validar_tiff(bytes(100) + arq + bytes(3000), 100)
+                self.assertEqual((r['estado'], r['tamanho'], r['tipo'], r['extensao']), ('bom', len(arq), 'DNG', 'dng'),
+                                 (ordem, mk))
+
+    def test_sem_a_tag_o_mesmo_arquivo_nao_e_dng(self):
+        self.assertNotEqual(validar_tiff(R.raw_tiff(b'Leica Camera AG', b'M10'))['tipo'], 'DNG')
+
+    def test_o_fim_vem_dos_blocos_e_do_makernote(self):
+        for variante in (dict(tiles=True), dict(makernote=3000, ultimo='exif')):
+            arq = R.raw_tiff(b'Leica Camera AG', b'M10', dng=True, **variante)
+            r = validar_tiff(arq + bytes(2000))
+            self.assertEqual((r['estado'], r['tamanho'], r['tipo']), ('bom', len(arq), 'DNG'), variante)
+
+    def test_cortado_e_parcial(self):
+        for ordem in ('II', 'MM'):
+            arq = R.raw_tiff(b'Leica Camera AG', b'M10', ordem=ordem, dng=True)
+            r = validar_tiff(arq[:len(arq) - 1500])
+            self.assertEqual((r['estado'], r['tamanho'], r['tipo']), ('parcial', len(arq) - 1500, 'DNG'), ordem)
+
+    def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
+        arq = R.raw_tiff(b'Leica Camera AG', b'M10', dng=True)
+        for modo, antes in (('rapida', 4096), ('profunda', 4099)):
+            achados, img = varrido(arq, 'DNG', modo, antes)
+            self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
+                             [('bom', len(arq), antes, 'foto', 'dng')], modo)
+            a = achados[0]
+            self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+
 if __name__ == '__main__':
     unittest.main()
