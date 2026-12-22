@@ -317,6 +317,13 @@ _MBOX_CAMPO = re.compile(rb'[A-Za-z][A-Za-z0-9-]{1,40}:')
 def mbox(j, off, limite, a):
     """Texto puro: o primeiro "From " precisa ser uma linha estrita seguida de um campo de cabeçalho. O fim é a última linha
     de texto antes do primeiro trecho binário ou zerado; não há como saber se foi o fim de verdade: bom só com pontuação 60."""
+    # rejeita barato antes de ler o arquivo: o "From " de 5 bytes aparece em qualquer texto (a varredura profunda chega aqui
+    # em cada linha que começa por ele) e o leitor de linhas lê e divide 1 MiB por vez
+    if off % 512 and j.ler(off - 2, 2) != b'\n\n':          # começo de setor, ou logo depois de uma linha em branco
+        return None
+    ini = j.ler(off, 1024).split(b'\n', 2)
+    if len(ini) < 2 or not _MBOX_DE.fullmatch(ini[0].rstrip(b'\r')) or not _MBOX_CAMPO.match(ini[1]):
+        return None
     linhas = _Linhas(j, off, limite)
     fim, mensagens, depois_do_from = 0, 0, False
     for i, (l, pos) in enumerate(linhas):

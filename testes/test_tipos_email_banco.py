@@ -270,7 +270,7 @@ class Mbox(unittest.TestCase):
         for crlf in (False, True):
             arq = E.mbox(crlf=crlf)
             for depois in (bytes(9000), A.aleatorio(9000, 2)):
-                r = validar_com('mbox', 'MBOX', bytes(100) + arq + depois, 100)
+                r = validar_com('mbox', 'MBOX', bytes(512) + arq + depois, 512)
                 self.assertEqual((r['estado'], r['tamanho']), ('bom', len(arq)), crlf)
                 self.assertLessEqual(r['pontuacao'], 60)
 
@@ -305,12 +305,38 @@ class Mbox(unittest.TestCase):
 
     def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
         arq = E.mbox()
-        for modo, antes in (('rapida', 4096), ('profunda', 4099)):
-            achados, img = varrido(arq, 'MBOX', modo, antes)
+        # rápida: começo de setor; profunda: fora de setor, logo depois de uma linha em branco
+        for modo, prefixo in (('rapida', A.aleatorio(4096, 11)), ('profunda', A.aleatorio(4097, 11) + b'\n\n')):
+            img = prefixo + arq + A.aleatorio(5000, 12)
+            achados = [a for a in varrer(img, modo)[0] if a['tipo'] == 'MBOX']
             self.assertEqual([(a['estado'], a['tamanho'], a['offset'], a['grupo'], a['extensao']) for a in achados],
-                             [('bom', len(arq), antes, 'documento', 'mbox')], modo)
+                             [('bom', len(arq), len(prefixo), 'documento', 'mbox')], modo)
             a = achados[0]
             self.assertEqual(sha(img[a['offset']:a['offset'] + a['tamanho']]), sha(arq))
+
+    def test_fora_de_setor_e_sem_linha_em_branco_antes_nao_dispara(self):
+        """Gatilho estrito: o "From " de 5 bytes aparece em qualquer texto; só vale no começo de setor ou depois de \\n\\n."""
+        arq = E.mbox()
+        for antes in (b'texto anterior\n', b'xx'):
+            img = A.aleatorio(4096, 11) + antes + arq + A.aleatorio(5000, 12)
+            inicio = 4096 + len(antes)              # só as mensagens do meio (depois de linha em branco) acham a si mesmas
+            self.assertEqual([a for a in varrer(img, 'profunda')[0] if a['tipo'] == 'MBOX' and a['offset'] == inicio], [])
+        self.assertIsNone(validar_com('mbox', 'MBOX', b'texto\n' + arq, 6))
+        self.assertIsNotNone(validar_com('mbox', 'MBOX', b'texto\n\n' + arq, 7))
+
+    def test_texto_com_from_no_comeco_da_linha_nao_le_o_arquivo_inteiro(self):
+        """O que reprova a versão antiga: ela lia e dividia 1 MiB por "From " encontrado (a varredura profunda ficava 100x mais lenta)."""
+        class Conta(Memoria):
+            maior = 0
+
+            def ler(self, off, n):
+                Conta.maior = max(Conta.maior, n)
+                return super().ler(off, n)
+        texto = (b'From the beginning of the story nobody knew.\nThe committee met on Tuesday.\n\n') * 40000
+        a = next(x for x in carving.carregar().assinaturas if x['tipo'] == 'MBOX')
+        for off in (0, 1024, 3):
+            self.assertIsNone(validar.VALIDADORES['mbox'](validar.Janela(Conta(texto)), off, len(texto) - off, a))
+        self.assertLessEqual(Conta.maior, 256 * 1024)
 
 
 class Vcf(unittest.TestCase):
