@@ -312,3 +312,28 @@ def eps(j, off, limite, a):
         pos += len(c)
     util = _ate_zeros(j, off, off + limite) - off
     return res(util, 'parcial', 30, **extra) if util >= 64 else None
+
+
+# --- INDD (InDesign) ---------------------------------------------------------------------------------------------------
+_INDD_GUID = bytes.fromhex('0606EDF5D81D46E5BD31EFE7FE74B71D')
+
+
+@validador('indd')
+def indd(j, off, limite, a):
+    """InDesign: duas páginas mestras de 4096 bytes (a segunda também abre com o GUID) com "DOCUMENT" e a ordem de bytes;
+    o tamanho é número de páginas x tamanho da página. Os deslocamentos 40 (página) e 280 (número de páginas) vêm de
+    documentação de formato, não de arquivo real: pontuação 80."""
+    h = j.ler(off, 512)
+    if len(h) < 512 or h[:16] != _INDD_GUID or h[16:24] != b'DOCUMENT' or h[24] not in (1, 2):
+        return None
+    le = h[24] == 1
+    pagina, paginas = u32(h, 40, le), u32(h, 280, le)
+    if pagina < 4096 or pagina & (pagina - 1) or pagina > 65536 or paginas < 2 or paginas * pagina > a['tamanho_max']:
+        return None
+    segunda = j.ler(off + pagina, 24) if 2 * pagina <= limite else b''
+    if segunda and (segunda[:16] != _INDD_GUID or segunda[16:24] != b'DOCUMENT'):
+        return None
+    extra = {'tipo': 'INDD', 'extensao': 'indd', 'grupo': 'documento'}
+    if paginas * pagina > limite:
+        return res(limite, 'parcial', 40, **extra)
+    return res(paginas * pagina, 'bom', 80, **extra)

@@ -154,6 +154,18 @@ class TestEps(Tipo, unittest.TestCase):
         self.assertEqual((r[0]['extensao'], r[0]['tamanho']), ('ps', len(a)))
 
 
+class TestIndd(Tipo, unittest.TestCase):
+    tipo, ext = 'INDD', 'indd'
+
+    def amostras(self):
+        return [M.indd(), M.indd(4, little=False), M.indd(8, semente=3)]
+
+    def test_segunda_pagina_mestra_sem_o_guid_nao_passa(self):
+        a = bytearray(M.indd())
+        a[4096] ^= 0xFF
+        self.assertEqual(so('INDD', bytes(a) + lixo(3000)), [])
+
+
 class Ole2(Tipo):
     """OLE2 com subtipo: cortado depois do diretório, para o subtipo ainda se reconhecer."""
     def corte(self, a):

@@ -114,3 +114,20 @@ def eps(epsf=True, aninhado=False):
     if aninhado:
         corpo += b'%%BeginDocument: interno.eps\n%!PS-Adobe-3.0 EPSF-3.0\nshowpage\n%%EOF\n%%EndDocument\n'
     return corpo + b'showpage\n%%EOF\n'
+
+
+# --- INDD ------------------------------------------------------------------------------------------------------------
+def indd(paginas=6, pagina=4096, little=True, semente=1):
+    guid = bytes.fromhex('0606EDF5D81D46E5BD31EFE7FE74B71D')
+    e = '<' if little else '>'
+    saida = bytearray()
+    for i in range(paginas):
+        p = bytearray(aleatorio(pagina, semente + i))
+        if i < 2:
+            p[:16] = guid
+            p[16:24] = b'DOCUMENT'
+            p[24] = 1 if little else 2
+            struct.pack_into(e + 'I', p, 40, pagina)
+            struct.pack_into(e + 'I', p, 280, paginas)
+        saida += p
+    return bytes(saida)

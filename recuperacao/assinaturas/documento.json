@@ -6,6 +6,7 @@
     {"tipo": "RTF", "grupo": "documento", "extensao": "rtf", "cabecalho": "7B5C72746631", "tamanho_max": 67108864, "validar": "rtf"},
     {"tipo": "DWG", "grupo": "documento", "extensao": "dwg", "cabecalho": "41433130", "tamanho_max": 2147483648, "validar": "dwg", "nota": "AutoCAD AC10xx: R13 a R2000 pelos localizadores do cabecalho; R2004+ pelo bloco cifrado em 0x80 (fim da ultima pagina, pontuacao 70, nao conferido com arquivo real)"},
     {"tipo": "CDR", "grupo": "documento", "extensao": "cdr", "cabecalho": "52494646", "forma": "CDR", "tamanho_max": 1073741824, "validar": "cdr", "nota": "CorelDRAW ate o X4 (RIFF CDR?); o X5 em diante e ZIP e sai pelo gancho zip_subtipo (content/riffData.cdr)"},
-    {"tipo": "EPS", "grupo": "documento", "extensao": "eps", "cabecalho": "252150532D41646F62652D", "tamanho_max": 536870912, "validar": "eps", "nota": "PostScript %!PS-Adobe: EPS se a primeira linha traz EPSF, senao PS; o fim e o primeiro %%EOF fora de %%BeginDocument. O AI com compatibilidade PDF sai pelo gancho pdf_subtipo"}
+    {"tipo": "EPS", "grupo": "documento", "extensao": "eps", "cabecalho": "252150532D41646F62652D", "tamanho_max": 536870912, "validar": "eps", "nota": "PostScript %!PS-Adobe: EPS se a primeira linha traz EPSF, senao PS; o fim e o primeiro %%EOF fora de %%BeginDocument. O AI com compatibilidade PDF sai pelo gancho pdf_subtipo"},
+    {"tipo": "INDD", "grupo": "documento", "extensao": "indd", "cabecalho": "0606EDF5D81D46E5BD31EFE7FE74B71D", "tamanho_max": 4294967296, "validar": "indd", "nota": "InDesign: GUID das paginas mestras e DOCUMENT; tamanho = paginas x tamanho da pagina (deslocamentos nao conferidos com arquivo real, pontuacao 80)"}
   ]
 }
