@@ -136,3 +136,8 @@ def indd(paginas=6, pagina=4096, little=True, semente=1):
 # --- OLE2: MSG --------------------------------------------------------------------------------
 def msg():
     return ole2(['__properties_version1.0', '__substg1.0_0037001F', '__nameid_version1.0'])
+
+
+# --- OLE2: MSI -----------------------------------------------------------------------------------------------
+def msi():
+    return ole2(['SummaryInformation'], uuid.UUID('000C1084-0000-0000-C000-000000000046').bytes_le)

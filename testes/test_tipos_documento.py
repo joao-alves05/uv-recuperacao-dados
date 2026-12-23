@@ -184,5 +184,12 @@ class TestMsg(Ole2, unittest.TestCase):
         return [M.msg()]
 
 
+class TestMsi(Ole2, unittest.TestCase):
+    tipo, ext, grupo = 'MSI', 'msi', 'outro'
+
+    def amostras(self):
+        return [M.msi()]
+
+
 if __name__ == '__main__':
     unittest.main()

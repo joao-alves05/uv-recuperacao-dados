@@ -353,3 +353,15 @@ def _ole2_msg(nomes, clsid):
     if '__properties_version1.0' in nomes and any(n.startswith('__substg1.0_') for n in nomes):
         return 'MSG', 'documento'
     return None
+
+
+# --- OLE2: MSI ---------------------------------------------------------------------------------------------------------
+_CLSID_MSI = uuid.UUID('000C1084-0000-0000-C000-000000000046').bytes_le
+
+
+@ole2_subtipo
+def _ole2_msi(nomes, clsid):
+    """Windows Installer: o CLSID da raiz é {000C1084-0000-0000-C000-000000000046}."""
+    if clsid == _CLSID_MSI:
+        return 'MSI', 'outro'
+    return None
