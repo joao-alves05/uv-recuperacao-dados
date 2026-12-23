@@ -117,23 +117,30 @@ def ole2(j, off, limite, a):
     # o tipo vem do diretório (cadeia a partir de dir0)
     tipo = 'DOC'
     achado, s, n = False, dir0, 0
+    nomes, clsid, grupo = set(), b'', None
     while s < len(fat) and s < 0xFFFFFFFA and n < 64:
         d = j.ler(off + (s + 1) * setor, setor)
         for k in range(0, len(d) - 127, 128):
             nl = u16(d, k + 64)
+            if n == 0 and k == 0:
+                clsid = bytes(d[80:96])
             if 2 <= nl <= 64:
                 nm = d[k:k + nl - 2].decode('utf-16-le', 'replace')
+                nomes.add(nm)
                 for chave, t in _NOMES_OLE:
                     if nm == chave:
                         tipo, achado = t, True
         s, n = fat[s], n + 1
     if not achado:
         tipo = 'DOC'
+    sub = next((x for x in (f(nomes, clsid) for f in OLE2_SUBTIPOS) if x), None)
+    if sub:
+        tipo, grupo, achado = sub[0], sub[1], True
     if total > a['tamanho_max']:
         return None
     if total > limite:
-        return res(limite, 'parcial', 50, tipo=tipo, extensao=tipo.lower())
-    return res(total, 'bom', 100 if achado else 70, tipo=tipo, extensao=tipo.lower())
+        return res(limite, 'parcial', 50, tipo=tipo, extensao=tipo.lower(), grupo=grupo)
+    return res(total, 'bom', 100 if achado else 70, tipo=tipo, extensao=tipo.lower(), grupo=grupo)
 
 
 # --- RTF ---------------------------------------------------------------------------------------------------------------
@@ -337,3 +344,12 @@ def indd(j, off, limite, a):
     if paginas * pagina > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(paginas * pagina, 'bom', 80, **extra)
+
+
+# --- OLE2: MSG ----------------------------------------------------------------------------------------------------------
+@ole2_subtipo
+def _ole2_msg(nomes, clsid):
+    """Outlook MSG: fluxo __properties_version1.0 e armazenamentos __substg1.0_*."""
+    if '__properties_version1.0' in nomes and any(n.startswith('__substg1.0_') for n in nomes):
+        return 'MSG', 'documento'
+    return None

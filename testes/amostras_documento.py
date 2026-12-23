@@ -131,3 +131,8 @@ def indd(paginas=6, pagina=4096, little=True, semente=1):
             struct.pack_into(e + 'I', p, 280, paginas)
         saida += p
     return bytes(saida)
+
+
+# --- OLE2: MSG --------------------------------------------------------------------------------
+def msg():
+    return ole2(['__properties_version1.0', '__substg1.0_0037001F', '__nameid_version1.0'])

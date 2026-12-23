@@ -177,5 +177,12 @@ class Ole2(Tipo):
         self.assertEqual([x['tipo'] for x in r], ['DOC'])
 
 
+class TestMsg(Ole2, unittest.TestCase):
+    tipo, ext = 'MSG', 'msg'
+
+    def amostras(self):
+        return [M.msg()]
+
+
 if __name__ == '__main__':
     unittest.main()
