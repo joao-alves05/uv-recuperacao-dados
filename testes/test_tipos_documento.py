@@ -191,5 +191,12 @@ class TestMsi(Ole2, unittest.TestCase):
         return [M.msi()]
 
 
+class TestVsd(Ole2, unittest.TestCase):
+    tipo, ext = 'VSD', 'vsd'
+
+    def amostras(self):
+        return [M.vsd()]
+
+
 if __name__ == '__main__':
     unittest.main()

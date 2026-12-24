@@ -365,3 +365,10 @@ def _ole2_msi(nomes, clsid):
     if clsid == _CLSID_MSI:
         return 'MSI', 'outro'
     return None
+
+
+# --- OLE2: VSD ---------------------------------------------------------------------------------------------------------
+@ole2_subtipo
+def _ole2_vsd(nomes, clsid):
+    """Visio antigo: fluxo VisioDocument."""
+    return ('VSD', 'documento') if 'VisioDocument' in nomes else None
