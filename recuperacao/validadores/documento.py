@@ -372,3 +372,10 @@ def _ole2_msi(nomes, clsid):
 def _ole2_vsd(nomes, clsid):
     """Visio antigo: fluxo VisioDocument."""
     return ('VSD', 'documento') if 'VisioDocument' in nomes else None
+
+
+# --- OLE2: PUB ---------------------------------------------------------------------------------------------------------
+@ole2_subtipo
+def _ole2_pub(nomes, clsid):
+    """Publisher: fluxos Contents e o armazenamento Quill."""
+    return ('PUB', 'documento') if 'Quill' in nomes and 'Contents' in nomes else None

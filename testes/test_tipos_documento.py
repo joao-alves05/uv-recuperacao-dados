@@ -198,5 +198,12 @@ class TestVsd(Ole2, unittest.TestCase):
         return [M.vsd()]
 
 
+class TestPub(Ole2, unittest.TestCase):
+    tipo, ext = 'PUB', 'pub'
+
+    def amostras(self):
+        return [M.pub()]
+
+
 if __name__ == '__main__':
     unittest.main()
