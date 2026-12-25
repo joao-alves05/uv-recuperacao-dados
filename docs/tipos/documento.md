@@ -15,3 +15,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | DXF | dxf | documento | 2020300D0A53454354494F4E | 0 |  | 536870912 | dxf |  |
 | DXF | dxf | documento | 300A53454354494F4E | 0 |  | 536870912 | dxf |  |
 | DXF | dxf | documento | 300D0A53454354494F4E | 0 |  | 536870912 | dxf |  |
+| DJVU | djvu | documento | 41542654464F524D | 0 |  | 1073741824 | djvu | DjVu: AT&TFORM, tamanho big-endian e pedacos encadeados; fim = 12 + tamanho |

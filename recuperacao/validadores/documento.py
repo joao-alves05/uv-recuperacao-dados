@@ -423,3 +423,33 @@ def dxf(j, off, limite, a):
         pos += len(c)
     util = _ate_zeros(j, off, off + limite) - off
     return res(util, 'parcial', 30, tipo='DXF', extensao='dxf', grupo='documento') if util >= 64 else None
+
+
+# --- DJVU --------------------------------------------------------------------------------------------------------------
+@validador('djvu')
+def djvu(j, off, limite, a):
+    """DjVu: "AT&TFORM", tamanho big-endian (de "DJVU"/"DJVM"/"DJVI"/"THUM" em diante) e pedaços (id de 4 letras, tamanho
+    big-endian, dados com preenchimento par) que fecham o tamanho. O fim é 12 + tamanho."""
+    h = j.ler(off, 16)
+    if len(h) < 16 or h[:8] != b'AT&TFORM' or h[12:16] not in (b'DJVU', b'DJVM', b'DJVI', b'THUM'):
+        return None
+    tam = 12 + u32(h, 8, False)
+    if tam < 24 or tam > a['tamanho_max']:
+        return None
+    extra = {'tipo': 'DJVU', 'extensao': 'djvu', 'grupo': 'documento'}
+    pos, alcance = off + 16, min(off + tam, off + limite)
+    primeiro = True
+    while pos < alcance:
+        c = j.ler(pos, 8)
+        if len(c) < 8 or not re.fullmatch(rb'[A-Za-z0-9]{4}', c[:4]) or primeiro and c[:4] not in (b'INFO', b'DIRM', b'Djbz'):
+            if primeiro:
+                return None
+            return res(max(16, pos - off), 'parcial', 40, **extra)
+        primeiro = False
+        n = u32(c, 4, False)
+        if pos + 8 + n > off + tam:
+            return res(max(16, pos - off), 'parcial', 40, **extra)
+        pos += 8 + n + (n & 1)
+    if off + tam > off + limite:
+        return res(limite, 'parcial', 50, **extra)
+    return res(tam, 'bom', 100, **extra)

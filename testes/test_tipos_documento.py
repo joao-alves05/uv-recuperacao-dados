@@ -223,5 +223,18 @@ class TestDxf(Tipo, unittest.TestCase):
         self.assertEqual(so('DXF', a), [])
 
 
+class TestDjvu(Tipo, unittest.TestCase):
+    tipo, ext = 'DJVU', 'djvu'
+
+    def amostras(self):
+        return [M.djvu(), M.djvu(b'DJVM', 4)]
+
+    def test_pedaco_que_estoura_o_form_sai_parcial(self):
+        a = bytearray(M.djvu())
+        a[20:24] = (10 ** 6).to_bytes(4, 'big')
+        r = so('DJVU', bytes(a) + lixo(3000))
+        self.assertEqual(r[0]['estado'], 'parcial')
+
+
 if __name__ == '__main__':
     unittest.main()

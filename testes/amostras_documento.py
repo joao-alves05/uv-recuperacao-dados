@@ -166,3 +166,12 @@ def dxf(fim=b'\n', secao=b'ENTITIES'):
         t += [b'  0', b'LINE', b'  8', b'0', b' 10', b'%d.5' % i, b' 20', b'1.0']
     t += [b'  0', b'ENDSEC', b'  0', b'EOF']
     return fim.join(t) + fim
+
+
+# --- DJVU ------------------------------------------------------------------------------------------------------------
+def djvu(tipo=b'DJVU', semente=1):
+    def chunk(i, c):
+        return i + struct.pack('>I', len(c)) + c + (b'\0' if len(c) & 1 else b'')
+    corpo = tipo + chunk(b'INFO', aleatorio(10, semente)) + chunk(b'Sjbz', aleatorio(701, semente + 1)) \
+        + chunk(b'BG44', aleatorio(400, semente + 2))
+    return b'AT&TFORM' + struct.pack('>I', len(corpo)) + corpo

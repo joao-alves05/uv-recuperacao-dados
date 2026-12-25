@@ -11,6 +11,7 @@
     {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "2020300A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf", "nota": "DXF de texto: pares codigo/valor e fim em 0/EOF (variantes de abertura: dois espacos ou nao, LF ou CRLF)"},
     {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "2020300D0A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf"},
     {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "300A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf"},
-    {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "300D0A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf"}
+    {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "300D0A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf"},
+    {"tipo": "DJVU", "grupo": "documento", "extensao": "djvu", "cabecalho": "41542654464F524D", "tamanho_max": 1073741824, "validar": "djvu", "nota": "DjVu: AT&TFORM, tamanho big-endian e pedacos encadeados; fim = 12 + tamanho"}
   ]
 }
