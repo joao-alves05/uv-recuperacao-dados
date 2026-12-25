@@ -212,5 +212,16 @@ class TestRvt(Ole2, unittest.TestCase):
         return [M.rvt()]
 
 
+class TestDxf(Tipo, unittest.TestCase):
+    tipo, ext = 'DXF', 'dxf'
+
+    def amostras(self):
+        return [M.dxf(), M.dxf(b'\r\n'), M.dxf(b'\n', b'BLOCKS')]
+
+    def test_texto_qualquer_com_section_nao_passa(self):
+        a = b'  0\nSECTION\n  2\nHEADER\nisto e um texto comum sem pares\ncodigo\n' * 3 + b'  0\nEOF\n'
+        self.assertEqual(so('DXF', a), [])
+
+
 if __name__ == '__main__':
     unittest.main()

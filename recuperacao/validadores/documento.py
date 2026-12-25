@@ -388,3 +388,38 @@ def _ole2_rvt(nomes, clsid):
     if 'BasicFileInfo' in nomes and ('Formats' in nomes or 'Global' in nomes):
         return 'RVT', 'documento'
     return None
+
+
+# --- DXF ---------------------------------------------------------------------------------------------------------------
+_DXF_SECOES = (b'HEADER', b'CLASSES', b'TABLES', b'BLOCKS', b'ENTITIES', b'OBJECTS')
+_DXF_FIM = re.compile(rb'\n[ \t]*0[ \t]*\r?\nEOF[ \t]*(\r?\n)?')
+
+
+@validador('dxf')
+def dxf(j, off, limite, a):
+    """DXF de texto: pares código/valor (código inteiro numa linha, valor na seguinte) abrindo com 0/SECTION e o nome de
+    uma seção conhecida. O fim é o par "0 / EOF". Sem ele, sai parcial até os zeros."""
+    cab = j.ler(off, 2048)
+    linhas = cab.replace(b'\r\n', b'\n').split(b'\n')
+    texto = cab.split(b'EOF')[0]
+    if len(linhas) < 6 or any(b > 126 or b < 9 for b in texto):
+        return None
+    if linhas[0].strip() != b'0' or linhas[1].strip() != b'SECTION' or linhas[2].strip() != b'2' \
+            or linhas[3].strip() not in _DXF_SECOES:
+        return None
+    for k in range(0, min(len(linhas) - 1, 40), 2):
+        if not re.fullmatch(rb'\s*-?\d{1,4}\s*', linhas[k]):
+            return None
+    fim, pos, cauda = off + limite, off, b''
+    while pos < fim:
+        c = j.ler(pos, min(1 << 20, fim - pos))
+        if not c:
+            break
+        janela, base = cauda + c, pos - len(cauda)
+        m = _DXF_FIM.search(janela)
+        if m:
+            return res(base + m.end() - off, 'bom', 100, tipo='DXF', extensao='dxf', grupo='documento')
+        cauda = janela[-32:]
+        pos += len(c)
+    util = _ate_zeros(j, off, off + limite) - off
+    return res(util, 'parcial', 30, tipo='DXF', extensao='dxf', grupo='documento') if util >= 64 else None

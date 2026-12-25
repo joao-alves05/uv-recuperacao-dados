@@ -156,3 +156,13 @@ def pub():
 # --- OLE2: RVT -----------------------------------------------------------------------------------------------
 def rvt():
     return ole2(['BasicFileInfo', 'Formats', 'Latest', 'Global'])
+
+
+# --- DXF -------------------------------------------------------------------------------------------------------------
+def dxf(fim=b'\n', secao=b'ENTITIES'):
+    t = [b'  0', b'SECTION', b'  2', b'HEADER', b'  9', b'$ACADVER', b'  1', b'AC1015', b'  0', b'ENDSEC',
+         b'  0', b'SECTION', b'  2', secao]
+    for i in range(30):
+        t += [b'  0', b'LINE', b'  8', b'0', b' 10', b'%d.5' % i, b' 20', b'1.0']
+    t += [b'  0', b'ENDSEC', b'  0', b'EOF']
+    return fim.join(t) + fim
