@@ -154,6 +154,15 @@ class Mdb(unittest.TestCase):
             self.assertIsNone(validar_com('mdb', 'ACCDB' if versao == 2 else 'MDB', cab + bytes(60000)), versao)
         self.assertIsNone(validar_com('mdb', 'MDB', E.mdb(paginas=2)))        # poucas páginas para ser um banco
 
+    def test_fim_por_pagina_sem_marca_nao_e_confirmado(self):
+        # o formato não declara o tamanho: cortado + lixo é indistinguível de inteiro + lixo; fica bom, mas fraco e com nota
+        arq = E.mdb()
+        for depois in (A.aleatorio(100000, 6), bytes(100000)):
+            r = validar_com('mdb', 'MDB', arq[:4096 * 20] + depois)
+            self.assertEqual((r['estado'], r['tamanho']), ('bom', 4096 * 20))
+            self.assertLess(r['pontuacao'], 70)
+            self.assertIn('pode ser um arquivo cortado', r['nota'])
+
     def test_marca_incoerente_nao_vira_achado(self):
         arq = bytearray(E.mdb())
         for pos, valor in ((0, 7), (20, 2), (20, 9), (4, ord('X'))):

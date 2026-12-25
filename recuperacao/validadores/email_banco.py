@@ -177,7 +177,13 @@ def mdb(j, off, limite, a):
     fim = pos if invalida is None else invalida
     if fim < 3 * pagina:
         return None
-    return res(fim, 'parcial' if invalida is None else 'bom', 50 if invalida is None else 70, tipo=tipo, extensao=ext)
+    if invalida is None:
+        return res(fim, 'parcial', 50, tipo=tipo, extensao=ext)
+    # O formato não declara o tamanho: um arquivo cortado ou sobrescrito dali em diante acaba do mesmo jeito que um inteiro
+    # seguido de outra coisa. Fica `bom` (é o caso comum, e as amostras inteiras têm de sair assim), mas com pontuação menor
+    # e a nota dizendo que o fim não pôde ser confirmado.
+    return res(fim, 'bom', 60, tipo=tipo, extensao=ext,
+               nota='o formato não traz o tamanho: o fim é a primeira página sem a marca e pode ser um arquivo cortado')
 
 
 # --- KeePass: KDBX 3 e 4 (2.x) e KDB (1.x) ------------------------------------------------------------------------------------
