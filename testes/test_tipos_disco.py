@@ -251,6 +251,41 @@ class TestLeituraDeTabelas(unittest.TestCase):
         self.assertIsNotNone(r)
         self.assertLess(esp.lido, 2 << 20, esp.lido)
 
+    def test_vdi_com_mapa_de_16_mb_le_em_fatias(self):
+        n = 1 << 22
+        h = bytearray(M.vdi()[:1024])
+        struct.pack_into('<II', h, 340, 512, 512 + 4 * n)
+        struct.pack_into('<QII', h, 368, n * 8192, 8192, 0)
+        struct.pack_into('<II', h, 384, n, 0)
+        mapa = bytes([255]) * (4 * n)
+        r, esp = rodar('VDI', Espiao(512 + 4 * n + 4096, {0: bytes(h[:512]), 512: mapa}))
+        self.assertEqual(r['estado'], 'bom')
+        self.assertLessEqual(esp.maior, 1 << 20)
+
+    def test_qcow2_com_refcount_e_l1_grandes_le_em_fatias(self):
+        cl, rc_cl, l1n = 4096, 4096, 1 << 19
+        h = bytearray(104)
+        h[:4] = b'QFI\xfb'
+        struct.pack_into('>I', h, 4, 2)
+        struct.pack_into('>I', h, 20, 12)
+        struct.pack_into('>Q', h, 24, 1 << 20)
+        struct.pack_into('>IQQI', h, 36, l1n, 4096, 4096 + 8 * l1n, rc_cl)
+        r, esp = rodar('QCOW2', Espiao(4096 + 8 * l1n + rc_cl * cl + cl, {0: bytes(h)}))
+        self.assertEqual(r['estado'], 'bom')
+        self.assertLessEqual(esp.maior, 1 << 20)
+
+    def test_vhdx_com_bat_de_16_mb_le_em_fatias(self):
+        a = bytearray(M.vhdx(1))
+        reg = bytearray(a[196608:262144])
+        struct.pack_into('<QII', reg, 32, 2 * M.MB, 16 * M.MB, 1)
+        struct.pack_into('<QII', reg, 64, 18 * M.MB, M.MB, 1)
+        struct.pack_into('<I', reg, 4, 0)
+        struct.pack_into('<I', reg, 4, M._crc32c(bytes(reg)))
+        meta = bytes(a[3 * M.MB:4 * M.MB])
+        r, esp = rodar('VHDX', Espiao(19 * M.MB, {0: bytes(a[:196608]), 196608: bytes(reg), 18 * M.MB: meta}))
+        self.assertEqual(r['estado'], 'bom')
+        self.assertLessEqual(esp.maior, 1 << 20)
+
 
 class TestWim(Tipo, unittest.TestCase):
     tipo, ext = 'WIM', 'wim'

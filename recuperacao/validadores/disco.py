@@ -24,6 +24,20 @@ def _tabela_u64(dados, n, big=False):
     return _tabela('Q', 8, dados, n, big)
 
 
+FATIA = 1 << 20                   # tabelas grandes são lidas e percorridas em fatias deste tamanho (pico de memória baixo)
+
+
+def _fatias(j, pos, nbytes):
+    """Os nbytes a partir de pos, em fatias de 1 MiB, sem passar pelo cache da Janela. Para na primeira fatia curta."""
+    for ini in range(0, nbytes, FATIA):
+        n = min(FATIA, nbytes - ini)
+        b = j.ler(pos + ini, n, cache=False)
+        if b:
+            yield b
+        if len(b) < n:
+            return
+
+
 # --- ISO9660 ---------------------------------------------------------------------------------------------------------
 @validador('iso9660')
 def iso9660(j, off, limite, a):
@@ -194,10 +208,14 @@ def vhdx(j, off, limite, a):
                 bloco, pai = u32(p, 0), bool(u32(p, 4) & 2)
     if not bloco or bloco % 1048576 or bloco > 256 << 20:
         return None
-    entradas = _tabela_u64(j.ler(off + bat[0], min(bat[1], 16 << 20)), 1 << 21)
-    for v in entradas:
-        if v & 7 in (6, 7) and v >> 20:
-            fim = max(fim, (v >> 20 << 20) + bloco)
+    restam = 1 << 21
+    for b in _fatias(j, off + bat[0], min(bat[1], 16 << 20)):
+        for v in _tabela_u64(b, restam):
+            if v & 7 in (6, 7) and v >> 20:
+                fim = max(fim, (v >> 20 << 20) + bloco)
+        restam -= len(b) // 8
+        if restam <= 0:
+            break
     if fim > limite:
         return res(limite, 'parcial', 40, **extra)
     return res(fim, 'bom', 80 if pai else 100, **extra)
@@ -229,11 +247,12 @@ def vdi(j, off, limite, a):
     if mapa_off + n_blocos * 4 > limite:
         return res(limite, 'parcial', 40, **extra)
     usados = 0
-    for v in _tabela_u32(j.ler(off + mapa_off, n_blocos * 4), n_blocos):
-        if v < 0xFFFFFFFE:
-            if v >= alocados:
-                return None
-            usados += 1
+    for b in _fatias(j, off + mapa_off, n_blocos * 4):
+        for v in _tabela_u32(b, len(b) // 4):
+            if v < 0xFFFFFFFE:
+                if v >= alocados:
+                    return None
+                usados += 1
     if usados != alocados:
         return None
     if tam > limite:
@@ -313,32 +332,34 @@ def qcow2(j, off, limite, a):
         return res(limite, 'parcial', 40, **extra)
     if rc_cl * cl > 64 << 20:
         return None
-    rc = _tabela_u64(j.ler(off + rc_off, rc_cl * cl), rc_cl * cl // 8, True)
-    for v in rc:
-        if v:
-            fim = max(fim, (v & mascara) + cl)
-    l1 = _tabela_u64(j.ler(off + l1_off, l1_n * 8), l1_n, True)
-    if len(l1) < l1_n:
+    for b in _fatias(j, off + rc_off, rc_cl * cl):
+        for v in _tabela_u64(b, len(b) // 8, True):
+            if v:
+                fim = max(fim, (v & mascara) + cl)
+    lidas, vistas, n_l1 = 0, set(), 0
+    for b in _fatias(j, off + l1_off, l1_n * 8):
+        t1 = _tabela_u64(b, len(b) // 8, True)
+        n_l1 += len(t1)
+        for e in t1:
+            o = e & mascara
+            if not o:
+                continue
+            lidas += 1
+            if o % cl or o + cl > a['tamanho_max'] or lidas > 1 << 17:
+                return None
+            fim = max(fim, o + cl)
+            if fim > limite:
+                return res(limite, 'parcial', 40, **extra)
+            if o in vistas:                       # L2 repetida no L1: já conferida, não se lê de novo
+                continue
+            vistas.add(o)
+            for d in _tabela_u64(j.ler(off + o, cl, cache=False), cl // 8, True):
+                if d >> 62 & 1:
+                    fim = max(fim, o + cl)                  # comprimido: conta o cluster da tabela
+                elif d & mascara:
+                    fim = max(fim, (d & mascara) + cl)
+    if n_l1 < l1_n:
         return res(limite, 'parcial', 40, **extra)
-    lidas, vistas = 0, set()
-    for e in l1:
-        o = e & mascara
-        if not o:
-            continue
-        lidas += 1
-        if o % cl or o + cl > a['tamanho_max'] or lidas > 1 << 17:
-            return None
-        fim = max(fim, o + cl)
-        if fim > limite:
-            return res(limite, 'parcial', 40, **extra)
-        if o in vistas:                           # L2 repetida no L1: já conferida, não se lê de novo
-            continue
-        vistas.add(o)
-        for d in _tabela_u64(j.ler(off + o, cl, cache=False), cl // 8, True):
-            if d >> 62 & 1:
-                fim = max(fim, o + cl)                      # comprimido: conta o cluster da tabela
-            elif d & mascara:
-                fim = max(fim, (d & mascara) + cl)
     if snaps:
         so = u64(h, 64, False)
         if so % 8 or so < 512:
