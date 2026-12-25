@@ -264,18 +264,20 @@ def vmdk(j, off, limite, a):
     fim = max(fim, (gd + -(-n_gt * 4 // 512)) * 512)
     if fim > limite:
         return res(limite, 'parcial', 40, **extra)
-    dir_ = _tabela_u32(j.ler(off + gd * 512, n_gt * 4), n_gt)
+    dir_ = _tabela_u32(j.ler(off + gd * 512, n_gt * 4, cache=False), n_gt)
     if len(dir_) < n_gt:
         return res(limite, 'parcial', 40, **extra)
+    vistas = set()                                # cada GT é lida uma vez, por mais que o diretório a repita
     for g in dir_:
-        if g in (0, 1):
+        if g in (0, 1) or g in vistas:
             continue
         if g < 1 or g * 512 + 2048 > a['tamanho_max']:
             return None
+        vistas.add(g)
         fim = max(fim, g * 512 + 2048)
         if fim > limite:
             return res(limite, 'parcial', 40, **extra)
-        for s in _tabela_u32(j.ler(off + g * 512, 2048), 512):
+        for s in _tabela_u32(j.ler(off + g * 512, 2048, cache=False), 512):
             if s > 1:
                 fim = max(fim, (s + grao) * 512)
     if fim > a['tamanho_max']:
@@ -318,7 +320,7 @@ def qcow2(j, off, limite, a):
     l1 = _tabela_u64(j.ler(off + l1_off, l1_n * 8), l1_n, True)
     if len(l1) < l1_n:
         return res(limite, 'parcial', 40, **extra)
-    lidas = 0
+    lidas, vistas = 0, set()
     for e in l1:
         o = e & mascara
         if not o:
@@ -329,7 +331,10 @@ def qcow2(j, off, limite, a):
         fim = max(fim, o + cl)
         if fim > limite:
             return res(limite, 'parcial', 40, **extra)
-        for d in _tabela_u64(j.ler(off + o, cl), cl // 8, True):
+        if o in vistas:                           # L2 repetida no L1: já conferida, não se lê de novo
+            continue
+        vistas.add(o)
+        for d in _tabela_u64(j.ler(off + o, cl, cache=False), cl // 8, True):
             if d >> 62 & 1:
                 fim = max(fim, o + cl)                      # comprimido: conta o cluster da tabela
             elif d & mascara:

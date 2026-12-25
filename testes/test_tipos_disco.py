@@ -11,6 +11,7 @@ import amostras_disco as M
 import auxiliar  # noqa: F401  (põe a raiz no caminho)
 
 from recuperacao import carving
+from recuperacao.validadores._base import Janela
 
 
 class Memoria:
@@ -190,6 +191,65 @@ class TestQcow2(Tipo, unittest.TestCase):
         a = bytearray(M.qcow2())
         a[23] = 30
         self.assertEqual(so('QCOW2', bytes(a) + lixo(3000)), [])
+
+
+class Espiao:
+    """Mídia virtual: dados reais em regiões, zeros no resto; conta bytes lidos e a maior leitura."""
+
+    def __init__(self, tamanho, regioes):
+        self.tamanho, self.setor, self.regioes = tamanho, 512, regioes
+        self.lido = self.maior = 0
+
+    def ler(self, off, n):
+        n = max(0, min(n, self.tamanho - off))
+        self.lido += n
+        self.maior = max(self.maior, n)
+        out = bytearray(n)
+        for o, b in self.regioes.items():
+            lo, hi = max(o, off), min(o + len(b), off + n)
+            if lo < hi:
+                out[lo - off:hi - off] = b[lo - o:hi - o]
+        return bytes(out)
+
+
+def rodar(tipo, esp):
+    a = [x for x in carving.carregar().assinaturas if x['tipo'] == tipo][0]
+    return a['_funcao'](Janela(esp), 0, esp.tamanho, a), esp
+
+
+def pilha_alternada(fmt, n, a, b):
+    return b''.join(struct.pack(fmt, a if k % 2 else b) for k in range(n))
+
+
+class TestLeituraDeTabelas(unittest.TestCase):
+    """Tabelas enormes e repetidas não podem virar gigabytes lidos nem blocos de memória."""
+
+    def test_vmdk_com_diretorio_que_alterna_duas_tabelas_le_cada_uma_uma_vez(self):
+        n_gt = 16384
+        h = bytearray(512)
+        h[:4] = b'KDMV'
+        struct.pack_into('<I', h, 4, 1)
+        struct.pack_into('<QQ', h, 12, n_gt * 128 * 512, 128)
+        struct.pack_into('<I', h, 44, 512)
+        struct.pack_into('<Q', h, 56, 1)
+        h[73:77] = b'\n \r\n'
+        gd = pilha_alternada('<I', n_gt, 1000, 5000)
+        r, esp = rodar('VMDK', Espiao(64 << 20, {0: bytes(h), 512: gd}))
+        self.assertIsNotNone(r)
+        self.assertLess(esp.lido, 2 << 20, esp.lido)
+
+    def test_qcow2_com_l1_que_alterna_dois_l2_le_cada_um_uma_vez(self):
+        l1n = 16384
+        h = bytearray(104)
+        h[:4] = b'QFI\xfb'
+        struct.pack_into('>I', h, 4, 2)
+        struct.pack_into('>I', h, 20, 9)
+        struct.pack_into('>Q', h, 24, 1 << 20)
+        struct.pack_into('>IQQI', h, 36, l1n, 512, 1 << 24, 1)
+        l1 = pilha_alternada('>Q', l1n, 1 << 20, 4 << 20)
+        r, esp = rodar('QCOW2', Espiao(64 << 20, {0: bytes(h), 512: l1}))
+        self.assertIsNotNone(r)
+        self.assertLess(esp.lido, 2 << 20, esp.lido)
 
 
 class TestWim(Tipo, unittest.TestCase):

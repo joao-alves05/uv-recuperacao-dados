@@ -35,14 +35,15 @@ class Janela:
         self._buf = b''
         self.erros = 0
 
-    def ler(self, off, n):
-        """Até n bytes a partir de off (menos no fim da mídia). Setor ilegível devolve vazio, nunca levanta."""
+    def ler(self, off, n, cache=True):
+        """Até n bytes a partir de off (menos no fim da mídia). Setor ilegível devolve vazio, nunca levanta.
+        cache=False lê exatamente n bytes e não troca o bloco em cache (tabelas lidas aos saltos, sem amplificar)."""
         if n <= 0 or off < 0 or off >= self.tamanho:
             return b''
         n = min(n, self.tamanho - off)
         if self._ini <= off and off + n <= self._ini + len(self._buf):
             return self._buf[off - self._ini: off - self._ini + n]
-        pedido = n if n >= self.bloco else min(self.bloco, self.tamanho - off)
+        pedido = n if n >= self.bloco or not cache else min(self.bloco, self.tamanho - off)
         try:
             dados = self.leitor.ler(off, pedido)
         except OSError:
@@ -53,7 +54,7 @@ class Janela:
                 dados = self.leitor.ler(off, n)
             except OSError:
                 return b''
-        if n < self.bloco:
+        if n < self.bloco and cache:
             self._ini, self._buf = off, dados
         return dados[:n]
 
