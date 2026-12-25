@@ -99,6 +99,7 @@ def tiff(j, off, limite, a):
     if ifd0 < 8 or ifd0 >= limite:
         return None
     maximo = 8
+    conferido = 8                                  # fim da última estrutura que cabe na mídia (o `maximo` pode apontar para fora)
     visitados, fila = set(), [ifd0]
     largura = altura = marca = modelo = None
     dng = False
@@ -124,6 +125,7 @@ def tiff(j, off, limite, a):
             continue
         primeiro = False
         maximo = max(maximo, pos + 2 + n * 12 + 4)
+        conferido = max(conferido, pos + 2 + n * 12 + 4)
         offs = cnts = None
         jo = jl = None
         for k in range(n):
@@ -139,6 +141,7 @@ def tiff(j, off, limite, a):
                     truncado = True
                     continue
                 maximo = max(maximo, voff + total)
+                conferido = max(conferido, voff + total)
 
             def valores(maxn=1 << 16):
                 if cnt > maxn or tp not in (3, 4):
@@ -175,8 +178,11 @@ def tiff(j, off, limite, a):
                 dng = True
         if offs and cnts and len(offs) == len(cnts):
             maximo = max(maximo, max(o + c for o, c in zip(offs, cnts)))
+            conferido = max([conferido] + [min(o + c, limite) for o, c in zip(offs, cnts) if o < limite])   # tira que começa fora da mídia não conta
         if jo is not None and jl is not None and jo >= 8:
             maximo = max(maximo, jo + jl)
+            if jo + jl <= limite:
+                conferido = max(conferido, jo + jl)
         prox = u32(ent, n * 12, le)
         if prox:
             if prox in visitados:                              # IFD em laço: estrutura inventada
@@ -185,7 +191,7 @@ def tiff(j, off, limite, a):
     if rw2 and raw_off is not None and maximo <= raw_off:      # RawDataOffset sem tira que chegue a ele: dados faltam
         truncado, maximo = True, min(limite, max(maximo, raw_off))
     if maximo > limite:
-        truncado, maximo = True, limite
+        truncado, maximo = True, conferido           # ponteiro fora da mídia: vale até o fim da última estrutura conferida
     data = _exif_data(j.ler(off, min(limite, 1 << 20)))
     tipo = 'TIFF'
     if cab[:4] in _TIFF_RAW_CAB:

@@ -4,6 +4,7 @@
 Para cada tipo: inteiro sai bom com o tamanho exato; cortado sai parcial; cabeçalho com lixo ou com zeros não vira
 achado; varrer uma imagem com o arquivo no meio de lixo acha no offset e com o SHA-256 certos, nos dois modos."""
 import hashlib
+import struct
 import unittest
 
 import amostras_imagem as M
@@ -20,6 +21,12 @@ class Memoria:
         if off < 0 or n < 0:
             raise ValueError
         return self.dados[off:off + n]
+
+
+def _validar(nome, tipo, dados):
+    from recuperacao import validar
+    a = next(x for x in carving.carregar().assinaturas if x['validar'] == nome and x['tipo'] == tipo)
+    return validar.VALIDADORES[nome](validar.Janela(Memoria(dados)), 0, len(dados), a)
 
 
 def varrer(dados, modo='rapida', bloco=4096):
@@ -213,6 +220,36 @@ class TestPsd(Tipo, unittest.TestCase):
         self.assertEqual(bytes(a[inicio:inicio + 2]), bytes.fromhex('0001'))
         a[inicio + 2:inicio + 4] = bytes.fromhex('ffff')    # a primeira linha diria ter 65535 bytes
         self.assertEqual([x for x in varrer(bytes(a) + lixo(3000)) if x['tipo'] == 'PSD'], [])
+
+
+
+def _psd_com_camadas_absurdas():
+    a = bytearray(M.psd())
+    ate_recursos = 26 + 4 + 4 + 28                          # cabeçalho, cores, comprimento e bloco dos recursos
+    a[ate_recursos:ate_recursos + 4] = (0xFFFFFF00).to_bytes(4, 'big')
+    return bytes(a), ate_recursos
+
+
+class TestPsdPonteiroFora(unittest.TestCase):
+    def test_comprimento_das_camadas_fora_da_midia_vale_so_ate_o_fim_dos_recursos(self):
+        a, ate = _psd_com_camadas_absurdas()
+        r = _validar('psd', 'PSD', a + lixo(200000))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', ate))
+
+    def test_recursos_fora_da_midia_valem_so_ate_o_8bim(self):
+        a = bytearray(M.psd())
+        a[30:34] = (0xFFFFFF00).to_bytes(4, 'big')
+        r = _validar('psd', 'PSD', bytes(a) + lixo(200000))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', 26 + 4 + 4 + 4))
+
+
+class TestIcoPonteiroFora(unittest.TestCase):
+    def test_imagem_que_comeca_depois_da_midia_nao_estende_o_parcial(self):
+        a = bytearray(M.ico())
+        fim0 = struct.unpack_from('<II', a, 6 + 8)[0] + struct.unpack_from('<I', a, 6 + 12)[0]
+        struct.pack_into('<I', a, 22 + 12, 1 << 20)         # a segunda imagem começa 1 MiB adiante, fora da mídia
+        r = _validar('ico', 'ICO', bytes(a)[:fim0] + lixo(5000))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', fim0))
 
 
 class TestPsb(Tipo, unittest.TestCase):

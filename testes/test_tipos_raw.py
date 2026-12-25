@@ -2,6 +2,7 @@
 """RAW de câmera com cabeçalho TIFF no carving: cada marca pelo gancho marca_tiff (Make e Model do IFD0), o fim pelo
 maior deslocamento + tamanho entre IFDs, tiras, blocos, SubIFD, EXIF e MakerNote."""
 import hashlib
+import struct
 import unittest
 
 import amostras as A
@@ -41,6 +42,23 @@ MARCAS = {
     'DCR': [(b'EASTMAN KODAK COMPANY', b'Kodak DCS Pro 14N')],
     'KDC': [(b'EASTMAN KODAK COMPANY', b'KODAK DC120 ZOOM DIGITAL CAMERA')],
 }
+
+
+class PonteiroFora(unittest.TestCase):
+    def test_tira_que_comeca_depois_da_midia_nao_estende_o_parcial(self):
+        ifd = (struct.pack('<H', 3) + struct.pack('<HHII', 256, 3, 1, 100) + struct.pack('<HHII', 273, 4, 1, 0x40000000)
+               + struct.pack('<HHII', 279, 4, 1, 0x100000) + bytes(4))
+        t = b'II*\x00' + struct.pack('<I', 8) + ifd
+        r = validar_tiff(t + A.aleatorio(300000, 4))
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', len(t)))      # o fim do IFD, não a mídia inteira
+
+    def test_tira_que_comeca_na_midia_e_passa_do_fim_vale_ate_o_fim_dela(self):
+        ifd = (struct.pack('<H', 2) + struct.pack('<HHII', 273, 4, 1, 100) + struct.pack('<HHII', 279, 4, 1, 0x100000)
+               + bytes(4))
+        t = b'II*\x00' + struct.pack('<I', 8) + ifd
+        dados = t + A.aleatorio(5000, 4)
+        r = validar_tiff(dados)
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', len(dados)))
 
 
 class MarcasRaw(unittest.TestCase):

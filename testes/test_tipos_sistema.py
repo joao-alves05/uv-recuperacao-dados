@@ -9,7 +9,7 @@ import unittest
 import amostras_sistema as M
 import auxiliar  # noqa: F401  (põe a raiz no caminho)
 
-from recuperacao import carving
+from recuperacao import carving, validar
 
 
 class Memoria:
@@ -153,6 +153,17 @@ class TestPe(Tipo, unittest.TestCase):
         i = a.index(b'.text') + 20
         a[i:i + 4] = (0x10).to_bytes(4, 'little')
         self.assertEqual(so(('EXE', 'DLL', 'SYS'), bytes(a) + lixo(3000)), [])
+
+
+class TestPePonteiroFora(unittest.TestCase):
+    def test_secao_que_comeca_depois_da_midia_nao_estende_o_parcial(self):
+        a = bytearray(M.pe())
+        i = a.index(b'.data') + 20
+        a[i:i + 4] = (0x100000).to_bytes(4, 'little')           # PointerToRawData da segunda seção, fora da mídia
+        dados = bytes(a) + lixo(5000, 21)
+        ass = next(x for x in carving.carregar().assinaturas if x['validar'] == 'pe' and x['tipo'] == 'EXE')
+        r = validar.VALIDADORES['pe'](validar.Janela(Memoria(dados)), 0, len(dados), ass)
+        self.assertEqual((r['estado'], r['tamanho']), ('parcial', 0x400))   # o fim da primeira seção, não a mídia
 
 
 class TestFonte(Tipo, unittest.TestCase):

@@ -374,7 +374,7 @@ def ico(j, off, limite, a):
     inicio_dados = 6 + 16 * n
     if len(dirs) < 16 * n:
         return None
-    fim_max, cortado = inicio_dados, False
+    fim_max, fim_ver, cortado = inicio_dados, inicio_dados, False
     largura = altura = 0
     for k in range(n):
         e = dirs[16 * k: 16 * k + 16]
@@ -399,10 +399,13 @@ def ico(j, off, limite, a):
             if not (png_ok or bmp_ok):
                 return None
         fim_max = max(fim_max, desl + tam)
+        # a imagem que começa na mídia e passa do fim vale até o fim da mídia; a que começa depois dele não vale nada
+        if desl < limite:
+            fim_ver = max(fim_ver, min(desl + tam, limite))
         if (w or 256) * (hh or 256) >= largura * altura:
             largura, altura = (w or 256), (hh or 256)
     if cortado:
-        return res(limite, 'parcial', 50, largura=largura, altura=altura)
+        return res(fim_ver, 'parcial', 50, largura=largura, altura=altura)
     return res(fim_max, 'bom', 100, largura=largura, altura=altura)
 
 
@@ -601,16 +604,22 @@ def psd(j, off, limite, a):
     rec = u32(n_rec, 0, False)
     if rec < 12 or j.ler(pos + 4, 4) != b'8BIM':
         return None
+    # Um ponteiro que passa do fim da mídia não confere nada: o parcial vai só até o fim da última estrutura conferida
+    # (cabeçalho, cores, recursos, o marcador de compressão), nunca até o resto da mídia.
+    ini_rec = pos
     pos += 4 + rec
+    if pos > fim:
+        return res(ini_rec + 8 - off, 'parcial', 50, **extra)     # os recursos passam da mídia: vale até o "8BIM"
     tam_camadas = 8 if grande else 4
     n_cam = j.ler(pos, tam_camadas) if pos + tam_camadas <= fim else b''
     if len(n_cam) < tam_camadas:
-        return res(limite, 'parcial', 50, **extra)
+        return res(pos - off, 'parcial', 50, **extra)
     camadas = u64(n_cam, 0, False) if grande else u32(n_cam, 0, False)
+    fim_rec = pos
     pos += tam_camadas + camadas
     comp = j.ler(pos, 2) if pos + 2 <= fim else b''
     if len(comp) < 2:
-        return res(limite, 'parcial', 50, **extra)
+        return res((fim_rec if pos > fim else pos) - off, 'parcial', 50, **extra)
     comp = u16(comp, 0, False)
     pos += 2
     linha = (largura * prof + 7) // 8
@@ -635,7 +644,7 @@ def psd(j, off, limite, a):
         # ZIP (2 e 3): o fim não se acha sem descomprimir; o cabeçalho e as seções estão certos, então sai parcial
         return res(min(pos, fim) - off, 'parcial', 30, **extra)
     if pos > fim:
-        return res(limite, 'parcial', 50, **extra)
+        return res(limite, 'parcial', 50, **extra)        # os pixels começam na mídia (camadas conferidas) e passam do fim dela
     return res(pos - off, 'bom', 100, **extra)
 
 

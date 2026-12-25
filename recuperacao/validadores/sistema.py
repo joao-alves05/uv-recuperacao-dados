@@ -135,6 +135,7 @@ def pe(j, off, limite, a):
     if len(secoes) < n_sec * 40:
         return None
     fim = 0
+    conferido = lf + 24 + soh + n_sec * 40          # fim da tabela de seções; depois, das seções que cabem na mídia
     for k in range(n_sec):
         s = secoes[k * 40:k * 40 + 40]
         if not re.fullmatch(rb'[\x21-\x7e]{1,8}\0*', s[:8]):
@@ -143,6 +144,8 @@ def pe(j, off, limite, a):
         if tam_raw and (ptr < tam_cab or ptr + tam_raw > a['tamanho_max']):
             return None
         fim = max(fim, ptr + tam_raw if tam_raw else 0)
+        if tam_raw and ptr < limite:                        # seção que começa fora da mídia não conta; a que passa do fim vale até o fim
+            conferido = max(conferido, min(ptr + tam_raw, limite))
     if not fim:
         return None
     if soh >= dir_ini + 40 and u32(opt, dir_ini - 4) > 4:          # tabela de certificados: o ponteiro é de arquivo
@@ -157,7 +160,7 @@ def pe(j, off, limite, a):
         tipo, ext = 'EXE', 'exe'
     extra = {'tipo': tipo, 'extensao': ext, 'grupo': 'outro'}
     if fim > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return res(conferido, 'parcial', 40, **extra)       # ponteiro fora da mídia: só até o que foi conferido
     return res(fim, 'bom', 70, **extra)
 
 
