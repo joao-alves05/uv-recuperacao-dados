@@ -124,6 +124,16 @@ class Bz2(unittest.TestCase):
             r = validar_com('bz2', 'BZ2', bomba)
         self.assertEqual(r['estado'], 'parcial')
 
+    def test_teto_vale_para_a_soma_dos_fluxos_colados(self):
+        import bz2
+        from recuperacao.validadores import compactado
+        um = bz2.compress(bytes(4 << 20), 9)
+        with unittest.mock.patch.object(compactado, '_ZIP_DESCOMP_MAX', 8 << 20):
+            r = validar_com('bz2', 'BZ2', um * 4)                    # cada um cabe no teto; a soma (16 MiB) não
+            self.assertEqual(r['estado'], 'parcial')
+            r = validar_com('bz2', 'BZ2', um)                        # um só continua bom
+            self.assertEqual((r['estado'], r['tamanho']), ('bom', len(um)))
+
     def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
         confere_varredura(self, C.bz2_(), 'BZ2', 'bz2')
 
@@ -173,6 +183,16 @@ class Xz(unittest.TestCase):
         with unittest.mock.patch.object(compactado, '_ZIP_DESCOMP_MAX', 8 << 20):
             r = validar_com('xz', 'XZ', bomba)
         self.assertEqual(r['estado'], 'parcial')
+
+    def test_xz_teto_vale_para_a_soma_dos_fluxos_colados(self):
+        import lzma
+        from recuperacao.validadores import compactado
+        um = lzma.compress(bytes(4 << 20), format=lzma.FORMAT_XZ, preset=1)
+        with unittest.mock.patch.object(compactado, '_ZIP_DESCOMP_MAX', 8 << 20):
+            r = validar_com('xz', 'XZ', um * 4)                    # cada um cabe no teto; a soma (16 MiB) não
+            self.assertEqual(r['estado'], 'parcial')
+            r = validar_com('xz', 'XZ', um)                        # um só continua bom
+            self.assertEqual((r['estado'], r['tamanho']), ('bom', len(um)))
 
     def test_varredura_acha_no_offset_e_com_o_sha_certos(self):
         confere_varredura(self, C.xz(), 'XZ', 'xz')

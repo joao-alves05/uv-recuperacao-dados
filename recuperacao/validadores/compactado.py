@@ -560,8 +560,9 @@ _STREAM_ENTRADA = 1 << 16                                   # entrada alimentada
 _BZ2_BLOCO0 =b'\x31\x41\x59\x26\x53\x59'                   # magia do primeiro bloco (pi), logo depois de "BZh1" a "BZh9"
 
 
-def _bz2_membro(j, pos, fim):
+def _bz2_membro(j, pos, fim, teto):
     """Um fluxo bzip2 a partir de pos, descompactado em streaming (o bzip2 confere o CRC de cada bloco e o total).
+    `teto` é o que resta do limite de saída (o do conjunto de fluxos colados).
     (estado, fim_do_fluxo, bytes_descompactados): 'ok', 'cortado' (os dados acabaram), 'teto' (passou do teto descompactado
     do ZIP) ou 'invalido' (cabeçalho ou dados ruins; o fim é o começo do pedaço de 64 KiB onde falhou)."""
     cab = j.ler(pos, 10)
@@ -580,7 +581,7 @@ def _bz2_membro(j, pos, fim):
             except (OSError, ValueError, EOFError):
                 return 'invalido', q, total
             total += len(saida)
-            if total > _ZIP_DESCOMP_MAX:
+            if total > teto:
                 return 'teto', q + len(c), total
             if d.eof:
                 return 'ok', q + len(c) - len(d.unused_data), total
@@ -594,11 +595,12 @@ def _bz2_membro(j, pos, fim):
 def _fluxos(membro, magia, j, off, limite):
     """Fluxos colados um no outro (pbzip2, xz concatenado): bom enquanto todos fecham; o primeiro que não fecha dá
     parcial até onde os dados foram lidos. Devolve (tamanho, estado) ou None se nem o primeiro é um arquivo."""
-    fim, pos, fluxos, estado = off + limite, off, 0, 'bom'
+    fim, pos, fluxos, estado, saida = off + limite, off, 0, 'bom', 0
     while pos < fim:
         if fluxos and j.ler(pos, len(magia)) != magia:
             break
-        r, novo, total = membro(j, pos, fim)
+        r, novo, total = membro(j, pos, fim, _ZIP_DESCOMP_MAX - saida)     # o teto vale para a soma dos fluxos
+        saida += total
         if r == 'invalido' and (fluxos or total):
             if fluxos == 0:
                 pos, estado = novo, 'parcial'
@@ -625,7 +627,7 @@ _XZ_MAGIA = b'\xfd7zXZ\x00'
 _XZ_MEMORIA = 1 << 28                                       # teto de memória do descompactador (o dicionário vem do arquivo)
 
 
-def _xz_membro(j, pos, fim):
+def _xz_membro(j, pos, fim, teto):
     """Um fluxo xz a partir de pos, em streaming. O liblzma confere o cabeçalho de blocos, o CRC/SHA de cada bloco, o
     índice e o rodapé (com o "YZ"). Mesmos retornos do `_bz2_membro`."""
     cab = j.ler(pos, 12)
@@ -644,7 +646,7 @@ def _xz_membro(j, pos, fim):
             except (lzma.LZMAError, ValueError, EOFError):
                 return 'invalido', q, total
             total += len(saida)
-            if total > _ZIP_DESCOMP_MAX:
+            if total > teto:
                 return 'teto', q + len(c), total
             if d.eof:
                 return 'ok', q + len(c) - len(d.unused_data), total
