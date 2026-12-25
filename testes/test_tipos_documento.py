@@ -205,5 +205,12 @@ class TestPub(Ole2, unittest.TestCase):
         return [M.pub()]
 
 
+class TestRvt(Ole2, unittest.TestCase):
+    tipo, ext = 'RVT', 'rvt'
+
+    def amostras(self):
+        return [M.rvt()]
+
+
 if __name__ == '__main__':
     unittest.main()

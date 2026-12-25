@@ -379,3 +379,12 @@ def _ole2_vsd(nomes, clsid):
 def _ole2_pub(nomes, clsid):
     """Publisher: fluxos Contents e o armazenamento Quill."""
     return ('PUB', 'documento') if 'Quill' in nomes and 'Contents' in nomes else None
+
+
+# --- OLE2: RVT ---------------------------------------------------------------------------------------------------------
+@ole2_subtipo
+def _ole2_rvt(nomes, clsid):
+    """Revit: BasicFileInfo mais Formats ou Global."""
+    if 'BasicFileInfo' in nomes and ('Formats' in nomes or 'Global' in nomes):
+        return 'RVT', 'documento'
+    return None
