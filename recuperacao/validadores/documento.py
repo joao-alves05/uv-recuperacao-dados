@@ -453,3 +453,21 @@ def djvu(j, off, limite, a):
     if off + tam > off + limite:
         return res(limite, 'parcial', 50, **extra)
     return res(tam, 'bom', 100, **extra)
+
+
+# --- SKP (SketchUp) ----------------------------------------------------------------------------------------------------
+_SKP_MARCA = b'\xff\xfe\xff\x0e' + 'SketchUp Model'.encode('utf-16-le')
+
+
+@validador('skp')
+def skp(j, off, limite, a):
+    """SketchUp: cabeçalho \\xff\\xfe\\xff\\x0e + "SketchUp Model" em UTF-16. O formato não declara o tamanho: o arquivo vai até
+    os zeros (4096 seguidos) e o achado é sempre parcial."""
+    c = j.ler(off, len(_SKP_MARCA) + 6)
+    n = len(_SKP_MARCA)
+    if c[:n] != _SKP_MARCA or c[n:n + 3] != b'\xff\xfe\xff' or c[n + 4:n + 6] != b'{\0':
+        return None
+    util = _ate_zeros(j, off, off + limite) - off
+    if util < 1024:
+        return None
+    return res(util, 'parcial', 30, tipo='SKP', extensao='skp', grupo='documento')

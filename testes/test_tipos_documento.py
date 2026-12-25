@@ -236,5 +236,20 @@ class TestDjvu(Tipo, unittest.TestCase):
         self.assertEqual(r[0]['estado'], 'parcial')
 
 
+class TestSkp(Tipo, unittest.TestCase):
+    """SketchUp não declara o tamanho: o achado é sempre parcial, até os zeros."""
+    tipo, ext = 'SKP', 'skp'
+    estado = 'parcial'
+    cabecalho_lixo = 20            # depois dos 38 bytes de cabeçalho não há mais nada que se confira
+
+    def amostras(self):
+        return [M.skp(), M.skp(5)]
+
+    def test_inteiro_sai_parcial_ate_os_zeros(self):
+        a = M.skp()
+        r = so('SKP', a)
+        self.assertEqual(r[0]['tamanho'], len(a) - 4096)
+
+
 if __name__ == '__main__':
     unittest.main()

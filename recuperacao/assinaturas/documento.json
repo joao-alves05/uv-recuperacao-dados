@@ -12,6 +12,7 @@
     {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "2020300D0A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf"},
     {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "300A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf"},
     {"tipo": "DXF", "grupo": "documento", "extensao": "dxf", "cabecalho": "300D0A53454354494F4E", "tamanho_max": 536870912, "validar": "dxf"},
-    {"tipo": "DJVU", "grupo": "documento", "extensao": "djvu", "cabecalho": "41542654464F524D", "tamanho_max": 1073741824, "validar": "djvu", "nota": "DjVu: AT&TFORM, tamanho big-endian e pedacos encadeados; fim = 12 + tamanho"}
+    {"tipo": "DJVU", "grupo": "documento", "extensao": "djvu", "cabecalho": "41542654464F524D", "tamanho_max": 1073741824, "validar": "djvu", "nota": "DjVu: AT&TFORM, tamanho big-endian e pedacos encadeados; fim = 12 + tamanho"},
+    {"tipo": "SKP", "grupo": "documento", "extensao": "skp", "cabecalho": "FFFEFF0E53006B0065007400630068005500700020004D006F00640065006C00", "tamanho_max": 1073741824, "validar": "skp", "nota": "SketchUp nao declara o tamanho: sempre parcial, ate 4096 zeros seguidos"}
   ]
 }

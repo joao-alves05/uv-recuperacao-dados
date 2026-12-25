@@ -175,3 +175,9 @@ def djvu(tipo=b'DJVU', semente=1):
     corpo = tipo + chunk(b'INFO', aleatorio(10, semente)) + chunk(b'Sjbz', aleatorio(701, semente + 1)) \
         + chunk(b'BG44', aleatorio(400, semente + 2))
     return b'AT&TFORM' + struct.pack('>I', len(corpo)) + corpo
+
+
+# --- SKP -------------------------------------------------------------------------------------------------------------
+def skp(semente=1):
+    cab = b'\xff\xfe\xff\x0e' + 'SketchUp Model'.encode('utf-16-le') + b'\xff\xfe\xff\x0c' + '{16.0.19912}'.encode('utf-16-le')
+    return cab + aleatorio(5000, semente).replace(b'\0\0', b'\1\1') + bytes(4096)

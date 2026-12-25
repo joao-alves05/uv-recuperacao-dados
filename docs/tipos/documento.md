@@ -16,3 +16,4 @@ Gerado por `python -m recuperacao.lista_tipos` a partir de `recuperacao/assinatu
 | DXF | dxf | documento | 300A53454354494F4E | 0 |  | 536870912 | dxf |  |
 | DXF | dxf | documento | 300D0A53454354494F4E | 0 |  | 536870912 | dxf |  |
 | DJVU | djvu | documento | 41542654464F524D | 0 |  | 1073741824 | djvu | DjVu: AT&TFORM, tamanho big-endian e pedacos encadeados; fim = 12 + tamanho |
+| SKP | skp | documento | FFFEFF0E53006B0065007400630068005500700020004D006F00640065006C00 | 0 |  | 1073741824 | skp | SketchUp nao declara o tamanho: sempre parcial, ate 4096 zeros seguidos |
