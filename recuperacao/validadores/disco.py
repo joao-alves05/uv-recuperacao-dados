@@ -38,6 +38,11 @@ def _fatias(j, pos, nbytes):
             return
 
 
+def _parcial(ok, limite, extra):
+    """Parcial só até o fim da última estrutura conferida que cabe na mídia, nunca o resto da mídia."""
+    return res(max(1, min(ok, limite)), 'parcial', 40, **extra)
+
+
 # --- ISO9660 ---------------------------------------------------------------------------------------------------------
 @validador('iso9660')
 def iso9660(j, off, limite, a):
@@ -194,11 +199,13 @@ def vhdx(j, off, limite, a):
             return None
         fim = max(fim, log_off + log_ln)
     extra = {'tipo': 'VHDX', 'extensao': 'vhdx', 'grupo': 'outro'}
+    ok = 262144                                   # cabeçalhos e tabela de regiões (CRC conferido) cabem na mídia
     if fim > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(ok, limite, extra)
     m = j.ler(off + meta[0], 65536)
     if len(m) < 64 or m[:8] != b'metadata':
         return None
+    ok = max(ok, meta[0] + len(m))
     bloco, pai = None, False
     for k in range(min(u16(m, 10), 2047)):
         e = m[32 + 32 * k:64 + 32 * k]
@@ -208,16 +215,21 @@ def vhdx(j, off, limite, a):
                 bloco, pai = u32(p, 0), bool(u32(p, 4) & 2)
     if not bloco or bloco % 1048576 or bloco > 256 << 20:
         return None
-    restam = 1 << 21
+    lidos, restam = 0, 1 << 21
     for b in _fatias(j, off + bat[0], min(bat[1], 16 << 20)):
+        lidos += len(b)
         for v in _tabela_u64(b, restam):
             if v & 7 in (6, 7) and v >> 20:
-                fim = max(fim, (v >> 20 << 20) + bloco)
+                bloco_fim = (v >> 20 << 20) + bloco
+                fim = max(fim, bloco_fim)
+                if bloco_fim <= limite:
+                    ok = max(ok, bloco_fim)
         restam -= len(b) // 8
         if restam <= 0:
             break
+    ok = max(ok, bat[0] + lidos)
     if fim > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(ok, limite, extra)
     return res(fim, 'bom', 80 if pai else 100, **extra)
 
 
@@ -245,7 +257,7 @@ def vdi(j, off, limite, a):
         return None
     extra = {'tipo': 'VDI', 'extensao': 'vdi', 'grupo': 'outro'}
     if mapa_off + n_blocos * 4 > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(512, limite, extra)
     usados = 0
     for b in _fatias(j, off + mapa_off, n_blocos * 4):
         for v in _tabela_u32(b, len(b) // 4):
@@ -256,7 +268,7 @@ def vdi(j, off, limite, a):
     if usados != alocados:
         return None
     if tam > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(mapa_off + n_blocos * 4, limite, extra)
     return res(tam, 'bom', 100, **extra)
 
 
@@ -281,11 +293,14 @@ def vmdk(j, off, limite, a):
     extra = {'tipo': 'VMDK', 'extensao': 'vmdk', 'grupo': 'outro'}
     fim = max(1, desc_off + desc_n, rgd, gd) * 512
     fim = max(fim, (gd + -(-n_gt * 4 // 512)) * 512)
+    ok = 512                                      # só o cabeçalho foi conferido até aqui
     if fim > limite:
-        return res(limite, 'parcial', 40, **extra)
-    dir_ = _tabela_u32(j.ler(off + gd * 512, n_gt * 4, cache=False), n_gt)
+        return _parcial(ok, limite, extra)
+    cru = j.ler(off + gd * 512, n_gt * 4, cache=False)
+    dir_ = _tabela_u32(cru, n_gt)
+    ok = max(ok, gd * 512 + len(dir_) * 4)
     if len(dir_) < n_gt:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(ok, limite, extra)
     vistas = set()                                # cada GT é lida uma vez, por mais que o diretório a repita
     for g in dir_:
         if g in (0, 1) or g in vistas:
@@ -294,15 +309,22 @@ def vmdk(j, off, limite, a):
             return None
         vistas.add(g)
         fim = max(fim, g * 512 + 2048)
-        if fim > limite:
-            return res(limite, 'parcial', 40, **extra)
-        for s in _tabela_u32(j.ler(off + g * 512, 2048, cache=False), 512):
+        if g * 512 + 2048 > limite:
+            return _parcial(ok, limite, extra)
+        gt = j.ler(off + g * 512, 2048, cache=False)
+        if len(gt) < 2048:
+            return _parcial(ok, limite, extra)
+        ok = max(ok, g * 512 + 2048)
+        for s in _tabela_u32(gt, 512):
             if s > 1:
-                fim = max(fim, (s + grao) * 512)
+                f = (s + grao) * 512
+                fim = max(fim, f)
+                if f <= limite:
+                    ok = max(ok, f)
     if fim > a['tamanho_max']:
         return None
     if fim > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(ok, limite, extra)
     return res(fim, 'bom', 100, **extra)
 
 
@@ -328,16 +350,24 @@ def qcow2(j, off, limite, a):
     fim = max(cl, l1_off + l1_n * 8, rc_off + rc_cl * cl)
     if fim > a['tamanho_max']:
         return None
+    ok = min(len(h), limite)                      # só o cabeçalho foi conferido até aqui
     if fim > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(ok, limite, extra)
     if rc_cl * cl > 64 << 20:
         return None
+    lidos = 0
     for b in _fatias(j, off + rc_off, rc_cl * cl):
+        lidos += len(b)
         for v in _tabela_u64(b, len(b) // 8, True):
             if v:
-                fim = max(fim, (v & mascara) + cl)
-    lidas, vistas, n_l1 = 0, set(), 0
+                f = (v & mascara) + cl
+                fim = max(fim, f)
+                if f <= limite:
+                    ok = max(ok, f)
+    ok = max(ok, rc_off + lidos)
+    lidas, vistas, n_l1, l1_lido = 0, set(), 0, 0
     for b in _fatias(j, off + l1_off, l1_n * 8):
+        l1_lido += len(b)
         t1 = _tabela_u64(b, len(b) // 8, True)
         n_l1 += len(t1)
         for e in t1:
@@ -348,18 +378,28 @@ def qcow2(j, off, limite, a):
             if o % cl or o + cl > a['tamanho_max'] or lidas > 1 << 17:
                 return None
             fim = max(fim, o + cl)
-            if fim > limite:
-                return res(limite, 'parcial', 40, **extra)
             if o in vistas:                       # L2 repetida no L1: já conferida, não se lê de novo
                 continue
             vistas.add(o)
-            for d in _tabela_u64(j.ler(off + o, cl, cache=False), cl // 8, True):
+            if o + cl > limite:
+                return _parcial(max(ok, l1_off + l1_lido), limite, extra)
+            l2 = j.ler(off + o, cl, cache=False)
+            if len(l2) < cl:
+                return _parcial(max(ok, l1_off + l1_lido), limite, extra)
+            ok = max(ok, o + cl)
+            for d in _tabela_u64(l2, cl // 8, True):
                 if d >> 62 & 1:
-                    fim = max(fim, o + cl)                  # comprimido: conta o cluster da tabela
+                    f = o + cl                    # comprimido: conta o cluster da tabela
                 elif d & mascara:
-                    fim = max(fim, (d & mascara) + cl)
+                    f = (d & mascara) + cl
+                else:
+                    continue
+                fim = max(fim, f)
+                if f <= limite:
+                    ok = max(ok, f)
+    ok = max(ok, l1_off + l1_lido)
     if n_l1 < l1_n:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(ok, limite, extra)
     if snaps:
         so = u64(h, 64, False)
         if so % 8 or so < 512:
@@ -368,7 +408,7 @@ def qcow2(j, off, limite, a):
     if fim > a['tamanho_max']:
         return None
     if fim > limite:
-        return res(limite, 'parcial', 40, **extra)
+        return _parcial(ok, limite, extra)
     return res(fim, 'bom', 100, **extra)
 
 

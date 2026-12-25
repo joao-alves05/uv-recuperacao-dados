@@ -287,6 +287,29 @@ class TestLeituraDeTabelas(unittest.TestCase):
         self.assertLessEqual(esp.maior, 1 << 20)
 
 
+class TestParcialDaFamiliaDisco(unittest.TestCase):
+    """O parcial vai só até o fim da última estrutura conferida, não até o resto da mídia."""
+
+    def parcial(self, tipo, dados):
+        r = so(tipo, dados)
+        self.assertEqual(len(r), 1, r)
+        self.assertEqual(r[0]['estado'], 'parcial')
+        return r[0]['tamanho']
+
+    def test_vhdx_cortado_nos_metadados(self):
+        self.assertEqual(self.parcial('VHDX', M.vhdx(2)[:3 * M.MB + 7]), 262144)
+
+    def test_vhdx_cortado_no_primeiro_bloco_de_dados(self):
+        self.assertEqual(self.parcial('VHDX', M.vhdx(2)[:4 * M.MB + 2000]), 3 * M.MB + 65536)
+
+    def test_vmdk_cortado_no_meio_de_um_grao(self):
+        self.assertEqual(self.parcial('VMDK', M.vmdk()[:16384 + 3 * 4096 + 100]), 16384 + 3 * 4096)
+
+    def test_qcow2_cortado_no_meio_de_um_cluster_de_dados(self):
+        self.assertEqual(self.parcial('QCOW2', M.qcow2()[:5 * 4096 + 100]), 5 * 4096)
+
+
+
 class TestWim(Tipo, unittest.TestCase):
     tipo, ext = 'WIM', 'wim'
     cabecalho_lixo = 40
