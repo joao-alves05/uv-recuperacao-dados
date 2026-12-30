@@ -93,6 +93,8 @@ O que mudou (`recuperacao/carving.py`):
 - Só entra em segundo plano em origem com caminho real e 64 MiB ou mais; abaixo disso, ou com leitor falso, tudo roda na thread do job. Se um trabalhador não consegue abrir a origem ou morre, a varredura segue sozinha no mesmo ponto. Pausar fecha o gerador, que encerra os trabalhadores.
 - **Memória:** no máximo `2 x trabalhadores` blocos em andamento (cada um 4 MiB + a sobra do cabeçalho). Pico medido no processo principal: 35 MiB na rápida e 27 MiB na profunda, com a origem de 1 GiB; cada processo da profunda usa mais uns 30 MiB.
 
+- **Lista de achados com muitos resultados:** a tabela `achados` tem índices `(job_id, tipo)`, `(job_id, estado)`, `(job_id, grupo)` e `(job_id, tamanho)` (`INDICES_ACHADOS` em `recuperacao/jobs.py`, `CREATE INDEX IF NOT EXISTS`: bancos antigos ganham ao abrir). Com 300 mil achados em 3 trabalhos, `listar` de um trabalho (100 mil) caiu de 0,13 a 0,18 s para 0,06 s no filtro por grupo e 0,04 s na ordem por tamanho; tipo (0,16 s) e estado (0,19 s) ficaram parecidos porque o filtro devolve 1/8 e 1/3 das linhas e a ordem por nome ainda ordena à parte. Teste: `testes/test_achados_escala.py` (confere com `EXPLAIN QUERY PLAN`). Não medido com um trabalho só de milhões de linhas nem com o disco frio.
+
 ### Imagens grandes (acima de 4 GiB e de 1 TB)
 
 - Todo offset, tamanho e posição é `int` do Python; no banco são `INTEGER` de 64 bits; no JSON do mapa e do painel valem até 2^53 (9 PB). Os campos de 32 bits que existem são os do formato dos arquivos (tamanhos dentro de JPG, ZIP, etc.), lidos com o cuidado de sempre.

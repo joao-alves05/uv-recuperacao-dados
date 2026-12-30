@@ -72,6 +72,16 @@ class Assinante:
             return ids
 
 
+# índices da lista de achados (filtro por tipo, estado e grupo; ordem por tamanho). Ficam fora do ESQUEMA porque
+# `grupo` só existe depois da migração; IF NOT EXISTS faz os bancos antigos ganharem os índices ao abrir.
+INDICES_ACHADOS = '''
+CREATE INDEX IF NOT EXISTS ix_achados_tipo ON achados (job_id, tipo);
+CREATE INDEX IF NOT EXISTS ix_achados_estado ON achados (job_id, estado);
+CREATE INDEX IF NOT EXISTS ix_achados_grupo ON achados (job_id, grupo);
+CREATE INDEX IF NOT EXISTS ix_achados_tamanho ON achados (job_id, tamanho);
+'''
+
+
 class JobStore:
     def __init__(self, caminho):
         self.caminho = caminho
@@ -83,6 +93,7 @@ class JobStore:
         self._trava_criar = threading.Lock()
         self._con().executescript(ESQUEMA)
         self._migrar_achados()
+        self._con().executescript(INDICES_ACHADOS)
 
     # --- conexão ---------------------------------------------------------
     def _con(self):
