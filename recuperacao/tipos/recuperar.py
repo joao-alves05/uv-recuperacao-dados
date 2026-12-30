@@ -8,6 +8,7 @@ sobrescrito (nome repetido ganha " (2)"). A tabela `recuperacoes` guarda o que c
 retomar pula o que já está pronto. No fim saem `relatorio.html` e `relatorio.csv` na pasta de destino.
 """
 import csv
+import errno
 import hashlib
 import html
 import io
@@ -30,6 +31,7 @@ MAX_NOME = 120
 _PROIBIDOS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 RESULTADOS = {'ok': 'ok', 'com_falhas': 'com trechos ilegíveis (zerados)', 'sumiu': 'achado não encontrado',
               'falhou': 'falhou ao gravar'}
+MOTIVO_SEM_ESPACO = 'sem espaço no destino'
 CSS_RELATORIO = relatorio.CSS
 ROTULO_ESTADO = {'bom': 'bom', 'parcial': 'parcial', 'ruim': 'ruim'}
 
@@ -301,6 +303,7 @@ def executar(job, ctrl):
             ctrl.evento('Atenção: o destino tem %s livres e faltam gravar %s; alguns arquivos podem falhar por falta de espaço.'
                         % (_tam(livre), _tam(total - feitos)))
         falhas = 0
+        sem_espaco = False
         setor = max(1, getattr(aberto, 'setor', 512))
         ruins_total = int((cp or {}).get('ruins', 0))            # setores zerados por falta de leitura, de todas as execuções
         ctrl.progresso(feitos, total, 'Recuperando: %d de %d' % (sum(pronto(l) for l in linhas.values()), len(ids)),
@@ -354,7 +357,9 @@ def executar(job, ctrl):
             except OSError as e:
                 # um arquivo que não grava (disco cheio, nome inválido, permissão) não derruba o trabalho
                 _remover(tmp)
-                motivo = str(e.strerror or e)[:200]
+                cheio = e.errno in (errno.ENOSPC, errno.EDQUOT)
+                motivo = MOTIVO_SEM_ESPACO if cheio else str(e.strerror or e)[:200]
+                sem_espaco = sem_espaco or cheio
                 ctrl.log('Falhou ao gravar %s (achado %d): %s' % (rel, achado_id, motivo))
                 con.execute("UPDATE recuperacoes SET resultado='falhou', motivo=?, bytes=0, quando=? "
                             "WHERE job_id=? AND achado_id=?", (motivo, time.time(), job_id, achado_id))
@@ -388,7 +393,15 @@ def executar(job, ctrl):
             ctrl.checkpoint(lambda: store.salvar_checkpoint(job_id, dict(store.obter_checkpoint(job_id) or {}, ruins=ruins_total)))
             if config.atraso_bloco():
                 time.sleep(config.atraso_bloco())          # só para os testes
-    nomes = escrever_relatorio(store, job)
+    if sem_espaco:
+        ctrl.evento('Sem espaço no destino: os arquivos que não couberam não foram gravados. Libere espaço (ou escolha outro disco) '
+                    'e peça de novo para gravar só esses.')
+    try:
+        nomes = escrever_relatorio(store, job)
+    except (OSError, ErroJob) as e:                      # destino cheio: o relatório é o último a caber, e não pode derrubar o trabalho
+        nomes = []
+        ctrl.evento('Não consegui gravar o relatório no destino: %s.' % (MOTIVO_SEM_ESPACO if getattr(e, 'errno', None) in (
+            errno.ENOSPC, errno.EDQUOT) else str(getattr(e, 'strerror', None) or e)))
     store.salvar_checkpoint(job_id, dict(store.obter_checkpoint(job_id) or {}, relatorio=nomes, ruins=ruins_total))
     if falhas:
         ctrl.evento('%d arquivos não puderam ser gravados (veja o motivo no relatório). Peça de novo para tentar só esses.' % falhas)
@@ -408,7 +421,7 @@ def executar(job, ctrl):
         ctrl.aviso_final = ' e '.join(avisos) + '. Veja o relatório.'
     ctrl.progresso(feitos, total, 'Recuperando: %d de %d' % (len(ids), len(ids)), ruins_total)
     ctrl.checkpoint(None, forcar=True)                   # grava já o progresso final, com os setores zerados
-    ctrl.evento('Recuperação concluída. Relatório: %s.' % ', '.join(nomes))
+    ctrl.evento('Recuperação concluída. Relatório: %s.' % (', '.join(nomes) or 'não gravado'))
     return 'concluido'
 
 

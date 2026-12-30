@@ -193,7 +193,7 @@ class TestLogEmJobs(BaseVarredura):
             r = self.req('POST', '/api/jobs/%s/recuperar' % job['id'],
                          {'ids': 'todos', 'destino': os.path.join(self.pasta, 's')}).get_json()
             self.esperar_fim(r['id'])
-        self.assertRegex(self.log_do(r['id']), r'Falhou ao gravar Documentos/a\.txt \(achado \d+\): No space left')
+        self.assertRegex(self.log_do(r['id']), r'Falhou ao gravar Documentos/a\.txt \(achado \d+\): sem espaço no destino')
 
 
 if __name__ == '__main__':

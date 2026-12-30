@@ -224,7 +224,7 @@ class TestRecuperadosERelatorioDaImagem(BaseVarredura):
         self.assertTrue(item['bytes'] > 0 and item['arquivo'].split('/')[0] in ('Fotos', 'Documentos', 'Videos', 'Compactados'))
         falhas = self.req('GET', url + '?resultado=falhou').get_json()
         self.assertEqual(falhas['total'], 2)
-        self.assertTrue(all('No space left' in i['motivo'] and i['bytes'] == 0 for i in falhas['itens']))
+        self.assertTrue(all('sem espaço no destino' in i['motivo'] and i['bytes'] == 0 for i in falhas['itens']))
         self.assertEqual(self.req('GET', url + '?resultado=ok,com_falhas').get_json()['total'], 5)
         p3 = self.req('GET', url + '?por_pagina=3&pagina=3').get_json()
         self.assertEqual((p3['total'], len(p3['itens'])), (7, 1))
@@ -513,7 +513,7 @@ class TestRecuperar(BaseVarredura):
             'SELECT * FROM recuperacoes WHERE job_id=?', (r['id'],))}
         falhou = [l for l in linhas.values() if l['resultado'] == 'falhou']
         self.assertEqual(len(falhou), 1)
-        self.assertIn('No space left', falhou[0]['motivo'])
+        self.assertIn('sem espaço no destino', falhou[0]['motivo'])
         self.assertEqual(sorted(l['resultado'] for l in linhas.values()), ['falhou'] + ['ok'] * 6)
         self.assertEqual(len([x for x in self.arquivos() if not x.startswith('relatorio')]), 6)
         self.assertFalse([x for x in self.arquivos() if x.endswith('.parte')])
@@ -523,9 +523,9 @@ class TestRecuperar(BaseVarredura):
             csv_ = list(csv.DictReader(f))
         self.assertEqual(len(csv_), 7)
         self.assertEqual([l['resultado'] for l in csv_].count('falhou ao gravar'), 1)
-        self.assertIn('No space left', [l['motivo'] for l in csv_ if l['resultado'] == 'falhou ao gravar'][0])
+        self.assertIn('sem espaço no destino', [l['motivo'] for l in csv_ if l['resultado'] == 'falhou ao gravar'][0])
         with open(os.path.join(self.destino, 'relatorio.html'), encoding='utf-8') as f:
-            self.assertIn('falhou ao gravar: No space left', f.read())
+            self.assertIn('falhou ao gravar: sem espaço no destino', f.read())
         # espaço liberado: rodar de novo tenta só o que falhou
         ctrl = mock.Mock(store=self.ctx.store)
         ctrl.pausa_pedida.return_value = ctrl.cancelamento_pedido.return_value = False
@@ -533,6 +533,77 @@ class TestRecuperar(BaseVarredura):
         self.assertEqual(self.ctx.store._con().execute(
             "SELECT COUNT(*) FROM recuperacoes WHERE job_id=? AND resultado='ok'", (r['id'],)).fetchone()[0], 7)
         self.assertEqual(len([x for x in self.arquivos() if not x.startswith('relatorio') and '/' in x]), 7)
+
+    def test_destino_que_enche_no_meio_escrevendo_de_verdade_nao_deixa_arquivo_pela_metade(self):
+        """Disco de destino cheio de verdade (a escrita falha no meio de um arquivo e continua falhando, inclusive no
+        relatório): o trabalho termina sem exceção, o que coube fica inteiro, o que não coube some e diz o motivo."""
+        import errno
+        _, info, job = self.varrer_imagem()
+        gravado = [0]
+        tamanhos = [x['tamanho'] for x in self.achados_do_banco(job['id'])]
+        limite = sum(tamanhos[:2]) + 1                          # cabem os dois primeiros; o terceiro enche no meio da escrita
+
+        class Cheio:
+            def __init__(self, f):
+                self.f = f
+
+            def write(self, dados):
+                if gravado[0] + len(dados) > limite:
+                    resta = max(0, limite - gravado[0])
+                    self.f.write(dados[:resta])                  # grava um pedaço antes de acabar o espaço
+                    self.f.flush()
+                    gravado[0] = limite
+                    raise OSError(errno.ENOSPC, 'No space left on device')
+                gravado[0] += len(dados)
+                return self.f.write(dados)
+
+            def __getattr__(self, nome):
+                return getattr(self.f, nome)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return self.f.__exit__(*a)
+
+        fdopen, abrir = os.fdopen, open
+
+        def fdopen_cheio(fd, modo='r', *a, **kw):
+            f = fdopen(fd, modo, *a, **kw)
+            return Cheio(f) if 'w' in modo else f
+
+        def open_cheio(caminho, modo='r', *a, **kw):
+            f = abrir(caminho, modo, *a, **kw)
+            return Cheio(f) if 'x' in modo or 'w' in modo else f
+        with mock.patch.object(os, 'fdopen', fdopen_cheio), mock.patch.object(recuperar, 'open', open_cheio, create=True):
+            r = self.recuperar(job)
+            fim = self.esperar_estado(r['id'], 'concluido')
+        self.assertEqual(fim['erro'], None)
+        con = self.ctx.store._con()
+        linhas = [dict(l) for l in con.execute('SELECT * FROM recuperacoes WHERE job_id=? ORDER BY ordem', (r['id'],))]
+        self.assertEqual(len(linhas), 7)
+        boas = [l for l in linhas if l['resultado'] == 'ok']
+        falhas = [l for l in linhas if l['resultado'] == 'falhou']
+        self.assertTrue(boas and falhas and len(boas) + len(falhas) == 7)
+        for l in falhas:
+            self.assertEqual(l['bytes'], 0)
+            self.assertIn('sem espaço no destino', l['motivo'])
+        no_disco = [x for x in self.arquivos() if '/' in x]
+        self.assertFalse([x for x in self.arquivos() if x.endswith('.parte')])
+        self.assertEqual(sorted(no_disco), sorted(l['arquivo'] for l in boas))      # nada pela metade fingindo estar bom
+        for l in boas:
+            caminho = os.path.join(self.destino, *l['arquivo'].split('/'))
+            self.assertEqual((os.path.getsize(caminho), sha256_de(caminho)), (l['bytes'], l['sha256']))
+        eventos = ' '.join(e['texto'] for e in self.req('GET', '/api/jobs/' + r['id']).get_json()['eventos'])
+        self.assertIn('Sem espaço no destino', eventos)                             # o motivo geral do job
+        # liberou espaço: retomar grava só o que faltava, sem duplicar o que já estava pronto
+        ctrl = mock.Mock(store=self.ctx.store)
+        ctrl.pausa_pedida.return_value = ctrl.cancelamento_pedido.return_value = False
+        self.assertEqual(recuperar.executar(self.ctx.store.obter(r['id']), ctrl), 'concluido')
+        self.assertEqual(self.ctx.store._con().execute("SELECT COUNT(*) FROM recuperacoes WHERE job_id=? AND resultado='ok'", (r['id'],)).fetchone()[0], 7)
+        arqs = [x for x in self.arquivos() if '/' in x]
+        self.assertEqual(len(arqs), 7)
+        self.assertEqual(len(arqs), len(set(x.casefold() for x in arqs)))
 
     def test_permissao_negada_e_nome_invalido_tambem_so_marcam_o_arquivo(self):
         _, _, job = self.varrer_imagem()
