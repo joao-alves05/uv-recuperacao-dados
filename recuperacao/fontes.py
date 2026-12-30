@@ -6,6 +6,7 @@ menos para escrita. Falha de um disco, ou do provedor inteiro, não derruba a li
 
 Cada fonte: {"id", "caminho", "nome", "tamanho", "tipo", "removivel", "setor", "sistema", "volumes", "avisos", "sistema_letra"}.
 `avisos` são frases de mídia (TRIM em SSD/pen drive, disquete, CD/DVD) para o painel mostrar.
+`avisos_bloqueio` (só unidade óptica que não dá para ler agora): frases de motivo para o painel, ex. "Sem disco na unidade.".
 `volumes` (extra) mostra o que está dentro: [{"letra", "rotulo", "sistema_arquivos", "tamanho", "livre"}].
 """
 import json
@@ -13,6 +14,8 @@ import logging
 import os
 import re
 import subprocess
+import threading
+import time
 
 from . import leitor
 
@@ -252,9 +255,35 @@ def _motivo_falha(e):
     return 'Não consegui ler a lista de discos do sistema. Toque em Tentar de novo.'
 
 
+def _bloqueio_optico(caminho, abrir):
+    """Motivos (frases para leigo) pelos quais a unidade óptica não pode ser lida agora; [] se lê normal.
+    Só abre para leitura (leitor.abrir) e lê um bloco; nunca escreve."""
+    try:
+        l = abrir(caminho)
+    except leitor.ErroPermissao:
+        return ['Sem permissão para ler a unidade. Feche e abra o programa como administrador.']
+    except leitor.ErroLeitor:
+        return ['Sem disco na unidade.']
+    except OSError:
+        return ['Não consegui acessar a unidade. Ela pode estar em uso por outro programa ou ter sido removida.']
+    try:
+        if not l.tamanho:
+            return ['Sem disco na unidade.']
+        l.ler(0, min(2048, l.tamanho))
+        return []
+    except OSError:
+        return ['Não consegui ler o disco: ele pode estar riscado, sujo ou danificado.']
+    finally:
+        try:
+            l.fechar()
+        except Exception:
+            pass
+
+
 def listar(provedor=None, levantar=False):
     """Lista as fontes. `provedor` (injetável nos testes) devolve a lista bruta. Se ele falhar, a lista sai vazia,
-    ou, com `levantar`, sai FalhaListagem com a frase para o painel (a rota usa assim: falha não vira "nenhum disco")."""
+    ou, com `levantar`, sai FalhaListagem com a frase para o painel (a rota usa assim: falha não vira "nenhum disco").
+    Só metadados: nunca abre disco. O aviso de unidade óptica ilegível vem de `Sonda.aplicar`, à parte."""
     try:
         bruto = (provedor or provedor_sistema)()
     except Exception as e:
@@ -271,3 +300,56 @@ def listar(provedor=None, levantar=False):
         if item:
             limpas.append(item)
     return limpas
+
+
+class Sonda:
+    """Confere se cada unidade óptica da lista pode ser lida e põe `avisos_bloqueio` (cópia; a lista guardada não muda).
+
+    Roda FORA de qualquer trava da lista, cada unidade numa thread daemon com espera de `limite_s`: CD riscado ou
+    unidade parada bloqueia a leitura por muito tempo, e isso não pode segurar o painel. Estourou o tempo: aviso de
+    "não respondeu" e segue. O resultado vale `validade_s` por unidade (o painel pergunta a cada 30 s e o laser não
+    deve girar à toa); `novo` força sondar de novo. Unidade com cópia em andamento não é sondada."""
+    NAO_RESPONDEU = 'A unidade não respondeu. Se tiver um disco, ele pode estar danificado.'
+
+    def __init__(self, abrir, validade_s=180, limite_s=3.0):
+        self.abrir, self.validade_s, self.limite_s = abrir, validade_s, limite_s
+        self._cache = {}                 # id -> (instante, motivos)
+        self._pendentes = {}             # id -> thread que ainda não voltou
+        self._trava = threading.Lock()
+
+    def _motivos(self, f, agora, novo):
+        with self._trava:
+            c = self._cache.get(f['id'])
+            if c and not novo and 0 <= agora - c[0] < self.validade_s:
+                return c[1]
+            pend = self._pendentes.get(f['id'])
+            if pend is not None and pend[0].is_alive():
+                t, saida, inicio = pend              # sonda de outro pedido ainda na unidade: espera o que falta dela, não cria outra
+            else:
+                saida = []
+                t = threading.Thread(target=lambda: saida.append(_bloqueio_optico(f['caminho'], self.abrir)),
+                                     name='sonda-optico', daemon=True)
+                inicio = time.monotonic()
+                self._pendentes[f['id']] = (t, saida, inicio)
+                t.start()
+        t.join(max(0.0, inicio + self.limite_s - time.monotonic()))
+        motivos = list(saida[0]) if saida else [self.NAO_RESPONDEU]
+        with self._trava:
+            self._cache[f['id']] = (agora, motivos)
+        return motivos
+
+    def aplicar(self, lista, agora=None, ocupadas=(), novo=False):
+        """`ocupadas`: caminhos com cópia ou varredura em andamento (não se toca neles)."""
+        agora = time.monotonic() if agora is None else agora
+        saida = []
+        for f in lista:
+            if f.get('tipo') == 'optico' and f.get('caminho') not in ocupadas:
+                try:
+                    motivos = self._motivos(f, agora, novo)
+                except Exception:
+                    logging.getLogger('recdados').exception('sonda da unidade óptica falhou')
+                    motivos = []
+                if motivos:
+                    f = dict(f, avisos_bloqueio=motivos)
+            saida.append(f)
+        return saida

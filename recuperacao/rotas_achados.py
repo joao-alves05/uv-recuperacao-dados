@@ -62,7 +62,7 @@ def registrar(app, ctx):
 
     def destinos(origem, minimo=0):
         try:
-            volumes = [v for f in ctx.fontes() for v in f.get('volumes') or []]
+            volumes = [v for f in ctx.fontes(sondar=False) for v in f.get('volumes') or []]
         except Exception:
             volumes = []
         return tipo_recuperar.sugerir_destinos(origem, volumes, minimo)

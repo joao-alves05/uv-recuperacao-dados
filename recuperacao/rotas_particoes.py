@@ -21,7 +21,11 @@ def _erro(mensagem, codigo):
 def registrar(app, ctx):
     @app.get('/api/fontes/<fonte_id>/particoes')
     def particoes_da_fonte(fonte_id):
-        fonte = next((f for f in fontes.listar(ctx.provedor_fontes) if f['id'] == fonte_id), None)
+        try:
+            lista = ctx.fontes(sondar=False)                 # a lista guardada do serviço, sem reler nem sondar a cada pedido
+        except fontes.FalhaListagem:
+            lista = []
+        fonte = next((f for f in lista if f['id'] == fonte_id), None)
         if fonte is None:
             return _erro('Fonte não encontrada.', 404)
         try:

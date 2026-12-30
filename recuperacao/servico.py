@@ -87,6 +87,8 @@ class Contexto:
         self._fontes_cache = None                       # (instante, lista): o PowerShell custa caro e o painel pergunta toda hora
         self._fontes_falha = None                       # (instante, FalhaListagem) da última leitura que falhou
         self._trava_fontes = threading.Lock()
+        # CD/DVD ilegível: sonda à parte, fora da trava; com fonte injetada (testes) só existe se o teste puser `abrir_optico`
+        self.sonda_optico = fontes.Sonda(leitor.abrir) if provedor_fontes is None else None
         self.parar = threading.Event()
         self.servidor = None
         self.relogio = time.monotonic          # os testes trocam por um relógio falso
@@ -96,13 +98,27 @@ class Contexto:
         self._trava_desligar = threading.Lock()
         self._desligado = False
 
-    def fontes(self, novo=False):
+    def fontes(self, novo=False, sondar=True):
         """Lista de fontes com validade de FONTES_TTL_S; `novo` força reler (botão Atualizar).
 
         Uma leitura por vez, e quem chegou enquanto ela rodava leva o resultado dela (lista ou falha) em vez de
         rodar outra: com o PowerShell lento, os pedidos em fila tomavam as conexões do navegador e o painel ficava
-        em "Conectando…" (11/11). A falha sai como fontes.FalhaListagem e não fica guardada como lista vazia."""
+        em "Conectando…" (11/11). A falha sai como fontes.FalhaListagem e não fica guardada como lista vazia.
+        `sondar=False` devolve a lista sem conferir se o CD/DVD lê (quem só precisa do caminho não gira a unidade)."""
         pedido = self.relogio()
+        lista = self._fontes_base(pedido, novo)
+        if not sondar or self.sonda_optico is None or not any(f.get('tipo') == 'optico' for f in lista):
+            return lista
+        return self.sonda_optico.aplicar(lista, self.relogio(), self._origens_ativas(), novo)
+
+    def _origens_ativas(self):
+        """Origens com cópia ou varredura em andamento: a sonda não lê essas unidades no meio do trabalho."""
+        try:
+            return {j['origem'] for j in self.store.listar() if j['estado'] in ('rodando', 'na_fila', 'pausado')}
+        except Exception:
+            return set()
+
+    def _fontes_base(self, pedido, novo):
         with self._trava_fontes:
             cache, falha = self._fontes_cache, self._fontes_falha
             if falha and falha[0] > pedido:
