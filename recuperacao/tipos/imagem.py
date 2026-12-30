@@ -144,32 +144,42 @@ def _validar_destino_de_disco(origem, destino, retomada):
 
 
 # --- mapfile -------------------------------------------------------------
-def marcar(faixas, ini, fim, estado):
-    """Marca [ini, fim) com `estado`, cortando as faixas que atravessa, e junta vizinhas iguais."""
-    novo, posto = [], False
-    for a, b, e in faixas:
-        if b <= ini or a >= fim:
-            if a >= fim and not posto:
-                novo.append([ini, fim, estado])
-                posto = True
-            novo.append([a, b, e])
-            continue
-        if a < ini:
-            novo.append([a, ini, e])
-        if not posto:
-            novo.append([ini, fim, estado])
-            posto = True
-        if b > fim:
-            novo.append([fim, b, e])
-    if not posto:
-        novo.append([ini, fim, estado])
-    juntas = []
-    for f in novo:
-        if juntas and juntas[-1][2] == f[2] and juntas[-1][1] == f[0]:
-            juntas[-1][1] = f[1]
+def _primeira_com(faixas, campo, valor):
+    """Índice da primeira faixa cujo `campo` (0 = início, 1 = fim) é >= valor, por bisseção (faixas em ordem)."""
+    lo, hi = 0, len(faixas)
+    while lo < hi:
+        meio = (lo + hi) // 2
+        if faixas[meio][campo] < valor:
+            lo = meio + 1
         else:
-            juntas.append(f)
-    faixas[:] = juntas
+            hi = meio
+    return lo
+
+
+def marcar(faixas, ini, fim, estado):
+    """Marca [ini, fim) com `estado`, cortando as faixas que atravessa, e junta vizinhas iguais.
+
+    As faixas são ordenadas e sem buracos, então só as que cruzam [ini, fim) são achadas por bisseção e trocadas;
+    com milhões de faixas isso não percorre a lista toda a cada bloco."""
+    lo = _primeira_com(faixas, 1, ini + 1)            # primeira faixa que termina depois de `ini`
+    hi = _primeira_com(faixas, 0, fim)                # primeira que começa em `fim` ou depois
+    novo = []
+    if lo < hi and faixas[lo][0] < ini:
+        novo.append([faixas[lo][0], ini, faixas[lo][2]])
+    novo.append([ini, fim, estado])
+    if lo < hi and faixas[hi - 1][1] > fim:
+        novo.append([fim, faixas[hi - 1][1], faixas[hi - 1][2]])
+    faixas[lo:hi] = novo
+    # junta com as vizinhas iguais (só as pontas mudaram)
+    fim_idx = lo + len(novo)
+    i = max(lo - 1, 0)
+    while i < min(fim_idx + 1, len(faixas)) - 1:
+        if faixas[i][2] == faixas[i + 1][2] and faixas[i][1] == faixas[i + 1][0]:
+            faixas[i][1] = faixas[i + 1][1]
+            del faixas[i + 1]
+            fim_idx -= 1
+        else:
+            i += 1
 
 
 def somar(faixas, estado):
@@ -197,9 +207,33 @@ def resumir_mapa(destino, maximo=2000):
 
     Estados do painel: ok, ruim, pendente (suspeito conta como ruim; pulado, como pendente). Vizinhas do mesmo estado
     são juntadas; se ainda passar de `maximo`, o arquivo é dividido em `maximo` pedaços iguais e cada pedaço fica com o
-    pior estado que contém (ruim > pendente > ok), então setor ruim nunca some da barra. None se ainda não há mapa."""
+    pior estado que contém (ruim > pendente > ok), então setor ruim nunca some da barra. None se ainda não há mapa.
+
+    O painel pergunta toda hora e a leitura de um mapa de milhões de faixas leva segundos: o resumo fica guardado
+    enquanto o arquivo do mapa não mudar (tamanho e data iguais)."""
+    caminho = caminho_mapa(destino)
     try:
-        with open(caminho_mapa(destino), 'r', encoding='utf-8') as f:
+        st = os.stat(caminho)
+    except OSError:
+        return None
+    chave = (st.st_size, st.st_mtime_ns, maximo)
+    guardado = _RESUMOS.get(caminho)
+    if guardado and guardado[0] == chave:
+        return guardado[1]
+    resumo = _resumir(caminho, maximo)
+    if resumo is not None:
+        if len(_RESUMOS) >= 16:
+            _RESUMOS.clear()
+        _RESUMOS[caminho] = (chave, resumo)
+    return resumo
+
+
+_RESUMOS = {}
+
+
+def _resumir(caminho, maximo):
+    try:
+        with open(caminho, 'r', encoding='utf-8') as f:
             conteudo = json.load(f)
     except (OSError, ValueError):
         return None
@@ -259,7 +293,7 @@ def salvar_mapa(caminho, faixas, origem=None, tamanho=None, etapa='pronto', fase
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | O_BINARY, MODO_PRIVADO)
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(conteudo, f)
+            f.write(json.dumps(conteudo, separators=(',', ':')))   # dumps usa o codificador em C (dump é ~8x mais lento)
             f.flush()
             os.fsync(f.fileno())
         for tentativa in range(100):                  # no Windows o painel lendo o mapa pode segurar o arquivo por um instante
