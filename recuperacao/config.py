@@ -49,6 +49,18 @@ def log_leituras():
     return os.environ.get('RECDADOS_LOG_LEITURAS') or None
 
 
+MAX_ACHADOS_PADRAO = 2_000_000
+
+
+def max_achados():
+    """Teto de achados por varredura (RECDADOS_MAX_ACHADOS): disco enorme cheio de lixo não faz o banco crescer sem limite."""
+    try:
+        n = int(os.environ.get('RECDADOS_MAX_ACHADOS') or MAX_ACHADOS_PADRAO)
+    except ValueError:
+        return MAX_ACHADOS_PADRAO
+    return n if n >= 1 else MAX_ACHADOS_PADRAO
+
+
 def caminho_db():
     return os.path.join(pasta_dados(), 'jobs.db')
 

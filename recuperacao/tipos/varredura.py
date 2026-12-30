@@ -296,6 +296,8 @@ def executar(job, ctrl):
         pendentes = []
         est = {'pos': inicio, 'ruins': ruins}
         atraso = config.atraso_bloco()
+        teto = config.max_achados()
+        passou_do_teto = False
 
         def gravar():
             store.adicionar_achados(job_id, pendentes, checkpoint={
@@ -314,6 +316,9 @@ def executar(job, ctrl):
                 restam = [a for a in novos if a.get('offset') not in com_nome]
                 repetidos += len(novos) - len(restam)
                 novos = restam
+            if total + len(novos) > teto:                   # cabeçalhos falsos em disco grande: guarda até o teto e para
+                novos = novos[:max(0, teto - total)]
+                passou_do_teto = True
             pendentes.extend(novos)
             total += len(novos)
             for a in novos:
@@ -330,6 +335,8 @@ def executar(job, ctrl):
             if ctrl.cancelamento_pedido() or ctrl.pausa_pedida():
                 gravar()
                 return 'cancelado' if ctrl.cancelamento_pedido() else 'pausado'
+            if passou_do_teto:
+                break
             if atraso:
                 time.sleep(atraso)
         est['pos'] = alvo
@@ -346,6 +353,11 @@ def executar(job, ctrl):
         ctrl.evento('%d candidatos foram descartados por erro interno na conferência.' % varredor.erros_validador)
     aviso = aviso_erros_internos(varredor.erros_validador, varredor.erros_memoria)
     if aviso:
+        ctrl.aviso_final = (ctrl.aviso_final + ' ' + aviso) if ctrl.aviso_final else aviso
+        ctrl.evento('ATENÇÃO: ' + aviso)
+    if passou_do_teto:
+        aviso = ('Limite de %d achados atingido: a busca parou para não encher o disco. '
+                 'Refaça a busca filtrando por tipo.' % teto)
         ctrl.aviso_final = (ctrl.aviso_final + ' ' + aviso) if ctrl.aviso_final else aviso
         ctrl.evento('ATENÇÃO: ' + aviso)
     if est['ruins']:
