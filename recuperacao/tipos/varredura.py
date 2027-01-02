@@ -147,6 +147,54 @@ def aviso_erros_internos(erros, memoria):
     return ' e '.join(partes) + '. Isso não é defeito do disco; o resultado pode estar incompleto e o registro da varredura diz onde.'
 
 
+# Diagnóstico de cartão que rendeu pouco ou nada. Limiares conservadores: diagnóstico errado é pior que nenhum.
+MIN_TRECHOS = 16            # menos trechos olhados que isto (cartão minúsculo): não há base para diagnosticar
+LIM_ZERADO = 0.99           # fração dos trechos olhados que é só zeros
+LIM_EMBARALHADO = 0.90      # fração dos trechos olhados com dados embaralhados por igual
+LIM_NAO_RESPONDE = 0.5      # fração dos setores que não puderam ser lidos
+LIM_POUCOS_ERROS = 0.01     # zerado/embaralhado só valem se quase nada falhou na leitura (falha vira zero e enganaria)
+DIAGNOSTICOS = {
+    'zerado': {
+        'titulo': 'O cartão está vazio por dentro',
+        'o_que_fazer': 'Quase tudo o que o programa leu está em branco. Se o cartão já teve fotos ou arquivos, eles foram '
+                       'apagados de um jeito que nenhum programa consegue recuperar (acontece em certas formatações). Não '
+                       'grave nada no cartão: um laboratório de recuperação ainda pode tentar. Se o cartão é novo e nunca '
+                       'foi usado, está tudo certo.'},
+    'embaralhado': {
+        'titulo': 'Os dados do cartão estão num formato que não conseguimos ler',
+        'o_que_fazer': 'Pode ser que o cartão tenha sido usado como memória interna de um celular, ou que os arquivos '
+                       'tenham senha. Tente abrir no celular onde ele foi usado, ou procure as fotos na nuvem. Se não for '
+                       'isso, um técnico pode olhar com calma. Não formate o cartão e não grave nada nele.'},
+    'nao_responde': {
+        'titulo': 'O cartão quase não responde',
+        'o_que_fazer': 'O computador não conseguiu ler a maior parte do cartão. Tente outra entrada USB ou outro leitor de '
+                       'cartão, ligado direto no computador. Se continuar assim, o cartão está com defeito: procure um '
+                       'laboratório de recuperação e não insista, para não piorar.'},
+}
+
+
+def diagnosticar(amostras, ruins, setores, achados_total):   # achados_total: sem os de estado `ruim`
+    """Classifica o cartão pelo que a busca já leu, sem ler mais nada. Devolve {codigo, titulo, o_que_fazer} ou None
+    (cartão normal, ou sem base para dizer). `amostras` = [trechos, de_zeros, embaralhados] (carving.amostrar).
+    Cartão novo de fábrica (nunca usado) é igual, no conteúdo, a um apagado de modo irrecuperável: os dois dão `zerado`,
+    e o texto cobre os dois casos."""
+    total, zeros, alea = amostras
+    codigo = None
+    if setores and ruins >= 8 and ruins / setores >= LIM_NAO_RESPONDE:
+        codigo = 'nao_responde'
+    elif achados_total == 0 and total >= MIN_TRECHOS and (not setores or ruins / setores <= LIM_POUCOS_ERROS):
+        if zeros / total >= LIM_ZERADO:
+            codigo = 'zerado'
+        elif alea / total >= LIM_EMBARALHADO:
+            codigo = 'embaralhado'
+    return dict(DIAGNOSTICOS[codigo], codigo=codigo) if codigo else None
+
+
+def diagnostico_do_job(store, job_id):
+    """O diagnóstico gravado ao fim da varredura (dict) ou None. Vive no checkpoint do job: sem coluna nova."""
+    return (store.obter_checkpoint(job_id) or {}).get('diagnostico')
+
+
 def _aviso_lista_incompleta(motivo, op):
     texto = 'a lista pelo sistema de arquivos ficou incompleta: %s.' % motivo
     if op['modo'] == 'sistema':
@@ -334,11 +382,16 @@ def executar(job, ctrl):
         if cp:                                              # pausar e retomar não zera a conta dos erros internos
             varredor.erros_validador = int(cp.get('erros_validador', 0))
             varredor.erros_memoria = int(cp.get('erros_memoria', 0))
+            if isinstance(cp.get('amostras'), list) and len(cp['amostras']) == 3:
+                varredor.amostras = [int(x) for x in cp['amostras']]
         total = achados.contar(store, job_id)
         com_nome = _offsets_com_nome(store, job_id) if op['sistema_antes'] else set()
         repetidos = 0                                       # achados do carving que já estavam na lista com nome
         pendentes = []
         est = {'pos': inicio, 'ruins': ruins}
+        diag = {}                                           # 'd' = diagnóstico do cartão, só no fim da varredura
+        # achados de verdade (sem os `ruim`, cabeçalho que apareceu por acaso em dado aleatório): base do diagnóstico
+        bons = store._con().execute("SELECT COUNT(*) FROM achados WHERE job_id=? AND estado != 'ruim'", (job_id,)).fetchone()[0]
         atraso = config.atraso_bloco()
         teto = config.max_achados()
         passou_do_teto = False
@@ -348,7 +401,8 @@ def executar(job, ctrl):
                 'fase': 'carving', 'pos': est['pos'], 'tamanho': tamanho, 'modo': op['modo'], 'ruins': est['ruins'],
                 'sistema_antes': op['sistema_antes'], 'offset': op.get('offset', 0), 'janela': alvo,
                 'lista_incompleta': incompleta, 'erros_validador': varredor.erros_validador,
-                'erros_memoria': varredor.erros_memoria})
+                'erros_memoria': varredor.erros_memoria, 'amostras': varredor.amostras,
+                'diagnostico': diag.get('d')})
             pendentes.clear()
 
         def texto():
@@ -357,7 +411,7 @@ def executar(job, ctrl):
         def aceitar(pos, novos, ruins_bloco):
             """Entrega o bloco ao painel e ao banco. Devolve 'cancelado'/'pausado' se o job deve parar, 'teto' se
             o teto de achados foi atingido, ou None para seguir."""
-            nonlocal total, repetidos, passou_do_teto
+            nonlocal total, repetidos, passou_do_teto, bons
             if com_nome and novos:
                 restam = [a for a in novos if a.get('offset') not in com_nome]
                 repetidos += len(novos) - len(restam)
@@ -367,6 +421,7 @@ def executar(job, ctrl):
                 passou_do_teto = True
             pendentes.extend(novos)
             total += len(novos)
+            bons += sum(1 for a in novos if a['estado'] != 'ruim')
             for a in novos:
                 ctrl.log('Achado %s em %d: %d bytes, %s (pontuação %s).' % (a['tipo'], a['offset'], a['tamanho'], a['estado'], a['pontuacao']))
             if ruins_bloco:
@@ -424,6 +479,8 @@ def executar(job, ctrl):
         if parar in ('cancelado', 'pausado'):
             return parar
         est['pos'] = alvo
+        if parar is None:                                   # varredura inteira (não parou no teto): dá para diagnosticar
+            diag['d'] = diagnosticar(varredor.amostras, est['ruins'], alvo // varredor.setor, bons)
         gravar()
         ctrl.progresso(alvo, alvo, texto(), est['ruins'])
         ctrl.checkpoint(None, forcar=True)
@@ -444,6 +501,11 @@ def executar(job, ctrl):
                  'Refaça a busca filtrando por tipo.' % teto)
         ctrl.aviso_final = (ctrl.aviso_final + ' ' + aviso) if ctrl.aviso_final else aviso
         ctrl.evento('ATENÇÃO: ' + aviso)
+    if diag.get('d'):
+        d = diag['d']
+        ctrl.evento('DIAGNÓSTICO: %s. %s' % (d['titulo'], d['o_que_fazer']))
+        aviso = d['titulo'][:1].lower() + d['titulo'][1:] + '. ' + d['o_que_fazer']
+        ctrl.aviso_final = (ctrl.aviso_final + ' ' + aviso) if ctrl.aviso_final else aviso
     if est['ruins']:
         ctrl.evento('%d setores não puderam ser lidos e foram tratados como zeros.' % est['ruins'])
     return 'concluido'

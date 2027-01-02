@@ -18,6 +18,7 @@ import json
 import os
 import threading
 import time
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 from . import leitor as leitor_mod
@@ -152,6 +153,32 @@ def ler_com_zeros(leit, setor, pos, n, extra=0):
     return b''.join(partes), ruins
 
 
+JANELA_AMOSTRA = 4096           # tamanho de cada trecho olhado para dizer se o bloco é só zeros / dados embaralhados
+JANELAS_POR_BLOCO = 8           # trechos por bloco, espalhados (cerca de 1% do que já foi lido; sem leitura extra)
+
+
+def amostrar(dados, n):
+    """(trechos, de_zeros, embaralhados) de até JANELAS_POR_BLOCO trechos espalhados em dados[:n]. Só olha bytes que a
+    busca já leu. Embaralhado = quase todos os 256 valores de byte, distribuídos por igual (como dado criptografado);
+    texto, tabelas e arquivos de verdade ficam de fora."""
+    if n < 512 or len(dados) < n:
+        return 0, 0, 0
+    j = min(JANELA_AMOSTRA, n)
+    k = JANELAS_POR_BLOCO if n >= 2 * j else 1
+    total = zeros = alea = 0
+    for i in range(k):
+        ini = (n - j) * i // (k - 1) // 512 * 512 if k > 1 else 0
+        w = dados[ini:ini + j]
+        total += 1
+        if not any(w):
+            zeros += 1
+        elif j == JANELA_AMOSTRA:
+            c = Counter(w)
+            if len(c) >= 252 and max(c.values()) <= 40:
+                alea += 1
+    return total, zeros, alea
+
+
 def candidatos(dados, pos, n, grupos, rapida, setor):
     """{início_do_arquivo: [assinaturas]} para cabeçalhos cujo primeiro byte cai em [pos, pos+n).
 
@@ -222,7 +249,7 @@ def _iniciar_trabalhador(caminho, cat_caminho, modo, setor, desl, tam, registro)
 def _tarefa(pos, n, extra):
     dados, ruins = ler_com_zeros(_W.leitor, _W.setor, pos, n, extra)
     c = candidatos(dados, pos, n, _W.cat.grupos, _W.rapida, _W.setor)
-    return {i: [s['_i'] for s in sigs] for i, sigs in c.items()}, ruins
+    return {i: [s['_i'] for s in sigs] for i, sigs in c.items()}, ruins, (amostrar(dados, n) if not ruins else (0, 0, 0))
 
 
 class Fatia:
@@ -263,6 +290,7 @@ class Varredor:
         self.leitura_falhou = False  # a conferência de algum candidato do bloco atual teve leitura que falhou
         self._ruins_validador = 0   # OSError dentro de um validador: entra na conta dos setores ilegíveis do próximo bloco
         self._logados = set()       # validadores que já tiveram o primeiro erro registrado
+        self.amostras = [0, 0, 0]   # trechos olhados / só zeros / embaralhados (blocos com setor ilegível não entram)
         self.trabalhadores = self._escolher(trabalhadores)
         self.segundo_plano = 'nenhum'      # 'threads' | 'processos' | 'nenhum' (o que ficou em uso)
 
@@ -381,8 +409,8 @@ class Varredor:
         for p in esperados:
             if p not in futs:
                 futs[p] = pool.submit(_tarefa, p, min(self.bloco, tam - p), self.cat.sobra)
-        mapa, ruins = futs.pop(pos).result()
-        return {i: [self.cat.assinaturas[k] for k in idx] for i, idx in mapa.items()}, ruins
+        mapa, ruins, amostra = futs.pop(pos).result()
+        return {i: [self.cat.assinaturas[k] for k in idx] for i, idx in mapa.items()}, ruins, amostra
 
     def blocos(self, inicio=0):
         """Gera (posição_já_varrida, achados_do_bloco, setores_ruins_do_bloco). A posição é onde a retomada recomeça:
@@ -401,13 +429,16 @@ class Varredor:
                 self.leitura_falhou = False
                 if pool is not None:
                     try:
-                        cands, ruins = self._do_pool(pool, futs, pos, tam)
+                        cands, ruins, amostra = self._do_pool(pool, futs, pos, tam)
                     except Exception:                      # trabalhador morreu, não abriu a origem...: segue sozinho
                         encerrar_pool(pool, 2.0)
                         pool, futs, self.segundo_plano = None, {}, 'nenhum'
                 if cands is None:
                     dados, ruins = self._ler(pos, n, self.cat.sobra)
                     cands = self._candidatos(dados, pos, n)
+                    amostra = amostrar(dados, n) if not ruins else (0, 0, 0)
+                for x, v in enumerate(amostra):
+                    self.amostras[x] += v
                 achados = []
                 for inicio_arq, sigs in sorted(cands.items()):
                     if inicio_arq < self.livre:
