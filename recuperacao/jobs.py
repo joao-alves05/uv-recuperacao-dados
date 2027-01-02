@@ -72,13 +72,14 @@ class Assinante:
             return ids
 
 
-# índices da lista de achados (filtro por tipo, estado e grupo; ordem por tamanho). Ficam fora do ESQUEMA porque
+# índices da lista de achados (filtro por tipo, estado e grupo; ordem por tamanho e por nome). Ficam fora do ESQUEMA porque
 # `grupo` só existe depois da migração; IF NOT EXISTS faz os bancos antigos ganharem os índices ao abrir.
 INDICES_ACHADOS = '''
 CREATE INDEX IF NOT EXISTS ix_achados_tipo ON achados (job_id, tipo);
 CREATE INDEX IF NOT EXISTS ix_achados_estado ON achados (job_id, estado);
 CREATE INDEX IF NOT EXISTS ix_achados_grupo ON achados (job_id, grupo);
 CREATE INDEX IF NOT EXISTS ix_achados_tamanho ON achados (job_id, tamanho);
+CREATE INDEX IF NOT EXISTS ix_achados_nome ON achados (job_id, nome COLLATE NOCASE, id);
 '''
 
 

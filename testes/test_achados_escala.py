@@ -83,6 +83,11 @@ class AchadosEmEscala(unittest.TestCase):
         self._sem_varredura(self._planos({}, 'tamanho', 'desc'), sem_ordenacao=True)
         self._sem_varredura(self._planos({'grupo': ['foto']}, 'tamanho', 'asc'), 'grupo')
 
+    def test_ordem_nome(self):
+        """A ordem padrão (por nome) sai do índice: sem ordenar à parte, sem filtro, em ordem crescente e decrescente."""
+        self._sem_varredura(self._planos({}, 'nome', 'asc'), sem_ordenacao=True)
+        self._sem_varredura(self._planos({}, 'nome', 'desc'), sem_ordenacao=True)
+
     def test_indices_nos_bancos_antigos(self):
         """Banco criado só com o índice antigo ganha os novos ao abrir."""
         caminho = os.path.join(self.pasta, 'antigo.db')
