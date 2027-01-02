@@ -11,11 +11,33 @@ from ._registro import validador
 # --- caixas ISO (MP4, MOV, HEIC, CR3, 3GP) ------------------------------------------------------------------------------------
 _CAIXAS = frozenset(b.encode() for b in (
     'moov', 'mdat', 'free', 'skip', 'wide', 'pnot', 'uuid', 'meta', 'moof', 'mfra', 'sidx', 'styp', 'pdin', 'junk',
-    'idat', 'iloc', 'iinf', 'iprp', 'ssix', 'prft', 'emsg', 'PICT', 'prfl', 'cmov'))
+    'udta', 'idat', 'iloc', 'iinf', 'iprp', 'ssix', 'prft', 'emsg', 'PICT', 'prfl', 'cmov'))
 _MARCAS_HEIC = (b'heic', b'heix', b'hevc', b'hevx', b'heim', b'heis', b'mif1', b'msf1')
 _MARCAS_3GP = (b'3gp4', b'3gp5', b'3gp6', b'3ge6', b'3gg6')
 _MARCAS_3G2 = (b'3g2a', b'3g2b', b'3g2c')
 _EPOCA_1904 = 2082844800
+_TETO_CAIXA = 4 << 30      # caixa sem tamanho (0) ou maior que a mídia: no máximo 4 GiB (limite do FAT32 das câmeras e do micro SD)
+_NOTA_SEM_MOOV = 'Este vídeo pode não abrir: falta o índice (moov), comum em gravação interrompida.'
+_NOTA_FIM = 'O fim do vídeo não foi confirmado: o arquivo pode estar incompleto.'
+
+
+def _fim_incerto(j, ini, fim):
+    """Onde termina uma caixa de tamanho desconhecido ou absurdo que começa em `ini`: o que vier primeiro entre o teto,
+    o fim permitido e o começo de outro ftyp (próximo vídeo). Só lê, em blocos."""
+    teto = min(fim, ini + _TETO_CAIXA)
+    pos = ini
+    while pos < teto:
+        dados = j.ler(pos, min(1 << 20, teto - pos), cache=False)
+        if not dados:
+            break
+        i = dados.find(b'ftyp')
+        while i >= 0:
+            p = pos + i - 4
+            if p > ini and 16 <= u32(j.ler(p, 4), 0, False) <= 512:
+                return p
+            i = dados.find(b'ftyp', i + 1)
+        pos += max(1, len(dados) - 3)
+    return teto
 
 
 def _data_mvhd(j, pos, tam_caixa):
@@ -61,16 +83,15 @@ def iso(j, off, limite, a):
                 break
             tam, cab_tam = u64(h, 8, False), 16
         elif tam == 0:
-            tam = j.tamanho - pos
-            truncado = True
+            tam = fim - pos + 1                    # "vai até o fim do arquivo": o fim real é incerto (veja abaixo)
         if tam < cab_tam:
             break
         if tp == b'moov' and data is None:
             data = _data_mvhd(j, pos, tam)
         vistos.add(tp)
         primeira = False
-        if pos + tam > fim:
-            pos, truncado = fim, True
+        if pos + tam > fim or (tam >= 1 << 62):
+            pos, truncado = _fim_incerto(j, pos + cab_tam, fim), True
             break
         pos += tam
     if len(vistos) < 2:                            # só o ftyp (ou nada) e depois lixo: não é um arquivo
@@ -96,7 +117,12 @@ def iso(j, off, limite, a):
     else:
         tipo, ext, grupo = 'MP4', 'mp4', 'video'
     completo = (b'meta' in vistos) if heic else (b'moov' in vistos and b'mdat' in vistos)
-    extra = {'tipo': tipo, 'extensao': ext, 'grupo': grupo, 'data': data}
+    notas = []
+    if truncado:
+        notas.append(_NOTA_FIM)
+    if not heic and b'moov' not in vistos:
+        notas.append(_NOTA_SEM_MOOV)
+    extra = {'tipo': tipo, 'extensao': ext, 'grupo': grupo, 'data': data, 'nota': ' '.join(notas) or None}
     if truncado or not completo:
         return res(pos - off, 'parcial', 40 if truncado else 30, **extra)
     return res(pos - off, 'bom', 100, **extra)
