@@ -28,6 +28,34 @@ NOMES_GRUPO = {'foto': 'fotos', 'video': 'vídeos', 'audio': 'áudios', 'documen
                'compactado': 'compactados', 'banco': 'bancos de dados', 'outro': 'outros'}
 
 
+class _Vigiada:
+    """A origem aberta, com o Vigia por cima (só para a lista pelo sistema de arquivos, que engole erros de leitura).
+    Confirmado o sumiço, `sumiu` fica ligado e toda leitura seguinte falha na hora, sem insistir no dispositivo."""
+
+    def __init__(self, base):
+        self._base = base
+        self._vigia = leitor.Vigia(base)
+        self.sumiu = False
+
+    def __getattr__(self, nome):
+        return getattr(self._base, nome)
+
+    def ler(self, pos, n):
+        if self.sumiu:
+            raise leitor.DispositivoSumiu()
+        try:
+            dados = self._base.ler(pos, n)
+        except OSError as e:
+            try:
+                self._vigia.falha(e, pos, n)
+            except leitor.DispositivoSumiu:
+                self.sumiu = True
+                raise
+            raise e
+        self._vigia.acerto(pos, n)
+        return dados
+
+
 def destino_de(origem, destino=None):
     if not isinstance(origem, str) or not origem.strip() or '\x00' in origem:
         return destino
@@ -126,6 +154,12 @@ def _aviso_lista_incompleta(motivo, op):
     return texto
 
 
+def _pausar_sumico(ctrl):
+    ctrl.motivo_pausa = leitor.MSG_SUMIU                    # o executor grava como mensagem do job pausado
+    ctrl.evento('Dispositivo sumiu; o que já foi achado ficou guardado para retomar.')
+    return 'pausado'
+
+
 def _fase_sistema(ctrl, store, job_id, aberto, op, cp, tamanho, janela=None, resultado=None):
     """Lista os arquivos pelos sistemas de arquivos da origem (rápido, com nome e caminho, apagados incluídos) e grava
     em `achados`. Devolve 'pausado'/'cancelado' se parou no meio, ou None se terminou. O ponto de retomada é quantas
@@ -140,6 +174,8 @@ def _fase_sistema(ctrl, store, job_id, aberto, op, cp, tamanho, janela=None, res
                  else arquivos_sa.volumes(aberto, todas_sessoes=op.get('todas_sessoes', False)))
     except OSError as e:
         raise ErroJob('Não consegui ler a origem para reconhecer o sistema de arquivos: %s' % e) from None
+    if getattr(aberto, 'sumiu', False):
+        return _pausar_sumico(ctrl)
     avisos_leitura = list(getattr(lista, 'avisos', ()))
     for a in avisos_leitura:
         ctrl.evento('ATENÇÃO: ' + a)
@@ -186,12 +222,14 @@ def _fase_sistema(ctrl, store, job_id, aberto, op, cp, tamanho, janela=None, res
         """Chamado pelo volume enquanto lê as estruturas dele (NTFS: a cada pedaço da MFT), mesmo sem entrada nova."""
         ctrl.progresso(int(antes[id(va)] + fracao * va.volume.tamanho), total_bytes,
                        'Lendo a lista de arquivos: %d achados' % total)
-        if ctrl.cancelamento_pedido() or ctrl.pausa_pedida():
+        if getattr(aberto, 'sumiu', False) or ctrl.cancelamento_pedido() or ctrl.pausa_pedida():
             raise arquivos_sa.Parar()
 
     ctrl.progresso(0, total_bytes, 'Lendo a lista de arquivos: %d achados' % total)
     try:
         for ent, va in arquivos_sa.entradas(aberto, lista, ao_ler=lendo):
+            if getattr(aberto, 'sumiu', False):             # a entrada veio de leitura que falhou: não conta
+                raise arquivos_sa.Parar()
             est['n'] += 1
             if est['n'] <= ja:
                 continue
@@ -209,13 +247,19 @@ def _fase_sistema(ctrl, store, job_id, aberto, op, cp, tamanho, janela=None, res
                 ctrl.checkpoint(None, forcar=True)
                 if ctrl.cancelamento_pedido() or ctrl.pausa_pedida():
                     return 'cancelado' if ctrl.cancelamento_pedido() else 'pausado'
-    except arquivos_sa.Parar:
+    except (arquivos_sa.Parar, leitor.DispositivoSumiu):
         gravar()
         ctrl.checkpoint(None, forcar=True)
+        if getattr(aberto, 'sumiu', False):
+            return _pausar_sumico(ctrl)
         return 'cancelado' if ctrl.cancelamento_pedido() else 'pausado'
     except (arquivos_sa.sa.ErroSA, OSError, struct.error, IndexError, ValueError) as e:   # disco hostil/estrutura quebrada
         resultado['incompleta'] = 'a leitura parou no meio (%s)' % e
         ctrl.evento('A lista pelo sistema de arquivos parou: %s' % e)
+    if getattr(aberto, 'sumiu', False):                     # a lista engoliu o erro e "terminou": na verdade o disco foi embora
+        gravar()
+        ctrl.checkpoint(None, forcar=True)
+        return _pausar_sumico(ctrl)
     ilegiveis = sum(va.volume.ilegiveis for va in lista)
     resultado['ilegiveis'] = ilegiveis
     if ilegiveis and not resultado.get('incompleta'):
@@ -269,7 +313,7 @@ def executar(job, ctrl):
         if op['modo'] == 'sistema' or op['sistema_antes']:
             if not cp or cp.get('fase') == 'sistema':        # a fase do sistema de arquivos vem antes do carving
                 lista = {}
-                resultado = _fase_sistema(ctrl, store, job_id, aberto, op, cp, tamanho,
+                resultado = _fase_sistema(ctrl, store, job_id, _Vigiada(aberto), op, cp, tamanho,
                                           (fatia.deslocamento, fatia.tamanho) if fatia else None, lista)
                 if resultado or op['modo'] == 'sistema':
                     return resultado or 'concluido'
@@ -310,8 +354,10 @@ def executar(job, ctrl):
         def texto():
             return 'Procurando arquivos: %d achados' % total
 
-        ctrl.progresso(inicio, alvo, texto(), ruins)
-        for pos, novos, ruins_bloco in varredor.blocos(inicio):
+        def aceitar(pos, novos, ruins_bloco):
+            """Entrega o bloco ao painel e ao banco. Devolve 'cancelado'/'pausado' se o job deve parar, 'teto' se
+            o teto de achados foi atingido, ou None para seguir."""
+            nonlocal total, repetidos, passou_do_teto
             if com_nome and novos:
                 restam = [a for a in novos if a.get('offset') not in com_nome]
                 repetidos += len(novos) - len(restam)
@@ -336,9 +382,47 @@ def executar(job, ctrl):
                 gravar()
                 return 'cancelado' if ctrl.cancelamento_pedido() else 'pausado'
             if passou_do_teto:
-                break
+                return 'teto'
             if atraso:
                 time.sleep(atraso)
+            return None
+
+        def sumiu():
+            """O dispositivo foi embora: os blocos de `serie` (lidos como zeros) não valem, nem entram no ponto de
+            retomada; a retomada recomeça do último bloco bom."""
+            gravar()
+            ctrl.checkpoint(None, forcar=True)
+            return _pausar_sumico(ctrl)
+
+        vigia = leitor.Vigia(aberto)
+        desl = fatia.deslocamento if fatia else 0
+        serie = []                                          # blocos com setor ilegível desde o último bloco todo bom
+        anterior, parar = inicio, None
+        ctrl.progresso(inicio, alvo, texto(), ruins)
+        for pos, novos, ruins_bloco in varredor.blocos(inicio):
+            if ruins_bloco or varredor.leitura_falhou:
+                serie.append((pos, novos, ruins_bloco))
+                try:                                        # 4 blocos assim seguidos: confere se o disco ainda está aí
+                    vigia.falha(OSError('bloco com setores ilegíveis'), anterior + desl, min(512, alvo - anterior))
+                except leitor.DispositivoSumiu:
+                    return sumiu()
+                anterior = pos
+                if vigia.falhas:
+                    continue                                # ainda sem prova de nada: segura os blocos
+            else:
+                vigia.acerto(anterior + desl, min(max(1, getattr(aberto, 'setor', 512)), alvo - anterior))
+                anterior = pos
+                serie.append((pos, novos, ruins_bloco))
+            while serie and parar is None:
+                parar = aceitar(*serie.pop(0))
+            if parar:
+                break
+        if serie and parar is None and vigia.sonda_falha():   # acabou com blocos ilegíveis pendentes: o disco ainda responde?
+            return sumiu()
+        while serie and parar is None:
+            parar = aceitar(*serie.pop(0))
+        if parar in ('cancelado', 'pausado'):
+            return parar
         est['pos'] = alvo
         gravar()
         ctrl.progresso(alvo, alvo, texto(), est['ruins'])

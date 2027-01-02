@@ -260,6 +260,7 @@ class Varredor:
         self.erros_validador = 0    # validador que levantou exceção (bug ou dado maluco): conta e segue
         self.erros_memoria = 0      # validador sem memória (MemoryError): conta à parte e vai para o log
         self.registrar = None       # quem recebe as linhas de log (texto); None = não registra
+        self.leitura_falhou = False  # a conferência de algum candidato do bloco atual teve leitura que falhou
         self._ruins_validador = 0   # OSError dentro de um validador: entra na conta dos setores ilegíveis do próximo bloco
         self._logados = set()       # validadores que já tiveram o primeiro erro registrado
         self.trabalhadores = self._escolher(trabalhadores)
@@ -288,8 +289,12 @@ class Varredor:
         limite = min(a['tamanho_max'], self.leitor.tamanho - inicio)
         if limite <= 0:
             return None
+        antes = self.janela.erros
         try:
-            return a['_funcao'](self.janela, inicio, limite, a)
+            r = a['_funcao'](self.janela, inicio, limite, a)
+            if self.janela.erros > antes:      # a Janela engole OSError: avisa quem varre (não entra na conta de setores
+                self.leitura_falhou = True     # ilegíveis, que o próprio bloco já contou) para o Vigia conferir o disco
+            return r
         except OSError:                        # a origem falhou no meio da conferência: é erro de leitura, não do validador
             self._ruins_validador += 1
             return None
@@ -393,6 +398,7 @@ class Varredor:
             while pos < tam:
                 n = min(self.bloco, tam - pos)
                 cands = None
+                self.leitura_falhou = False
                 if pool is not None:
                     try:
                         cands, ruins = self._do_pool(pool, futs, pos, tam)
