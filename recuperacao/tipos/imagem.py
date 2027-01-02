@@ -587,18 +587,30 @@ def executar(job, ctrl):
             if atraso:
                 time.sleep(atraso)
 
+        vigia = leitor.Vigia(fd_o)
+        serie = []                        # (ini, fim, estado de antes) marcados como falha desde a última leitura boa
+
+        def marcar_falha(ini, fim, novo, antes):
+            marcar(faixas, ini, fim, novo)
+            serie.append((ini, fim, antes))
+
         def tentar(ini, fim, vezes=1):
-            """Lê [ini, fim) até `vezes` vezes. Devolve os bytes, ou None se todas falharem."""
+            """Lê [ini, fim) até `vezes` vezes. Devolve os bytes, ou None se todas falharem.
+            Levanta leitor.DispositivoSumiu se o dispositivo desapareceu (e não é só setor ruim)."""
             for _ in range(max(1, vezes)):
                 if registro:
                     registro.write('%d %d\n' % (ini, fim - ini))      # só para os testes provarem o que foi lido
                 est['lidos'] += fim - ini
                 try:
                     dados = _ler_bloco(fd_o, ini, fim - ini)
-                    if len(dados) == fim - ini:
-                        return dados
-                except OSError:
-                    pass
+                    erro = None if len(dados) == fim - ini else OSError('leitura curta em %d' % ini)
+                except OSError as e:
+                    dados, erro = None, e
+                if erro is None:
+                    vigia.acerto(ini, fim - ini)
+                    del serie[:]
+                    return dados
+                vigia.falha(erro, ini, fim - ini)
             return None
 
         def gravar(ini, fim, dados):
@@ -628,13 +640,13 @@ def executar(job, ctrl):
                     gravar(ini, fim, dados)
                     seguidos, salto = 0, bloco
                 else:
-                    marcar(faixas, ini, fim, 'suspeito')
+                    marcar_falha(ini, fim, 'suspeito', 'pendente')
                     _log(ctrl, 'Erro de leitura no bloco de %d a %d.' % (ini, fim))
                     seguidos += 1
                     if pode_pular and seguidos >= SEGUIDOS_PARA_PULAR:
                         for a, b, e in faixas:
                             if a == fim and e == 'pendente':
-                                marcar(faixas, fim, min(b, fim + salto), 'pulado')
+                                marcar_falha(fim, min(b, fim + salto), 'pulado', 'pendente')
                                 _log(ctrl, 'Pulou %d a %d depois de %d erros seguidos (volta depois).' % (fim, min(b, fim + salto), seguidos))
                                 salto = min(salto * 2, teto)
                                 break
@@ -662,7 +674,7 @@ def executar(job, ctrl):
                     if b - a <= setor:
                         # todo trecho da pilha já falhou inteiro: com um setor só, é um setor ruim (sem reler)
                         _escrever(fd_d, a, bytes(b - a))
-                        marcar(faixas, a, b, 'ruim')
+                        marcar_falha(a, b, 'ruim', 'suspeito')
                         _log(ctrl, 'Setor ilegível: %d a %d.' % (a, b))
                     else:
                         meio = a + max(setor, (b - a) // 2 // setor * setor)
@@ -709,23 +721,34 @@ def executar(job, ctrl):
         passadas = {'copia': ('Copiando', lambda: passada_de_copia(pular)), 'retorno': ('Voltando às áreas puladas', passada_de_retorno),
                     'bissecao': ('Procurando os setores ruins', passada_de_bisseccao),
                     'repasse': ('Relendo os setores ruins', passada_de_repasse)}
-        for fase in FASES[FASES.index(est['fase']):-1]:
-            texto, rodar = passadas[fase]
-            if fase == 'repasse' and (tentativas == 0 or not somar(faixas, 'ruim')):
-                resultado = None
-            else:
-                est['fase'] = fase
-                andamento(texto)
-                _log(ctrl, 'Fase: %s.' % texto)
-                resultado = rodar()
-            if resultado:
-                andamento()
+        try:
+            for fase in FASES[FASES.index(est['fase']):-1]:
+                texto, rodar = passadas[fase]
+                if fase == 'repasse' and (tentativas == 0 or not somar(faixas, 'ruim')):
+                    resultado = None
+                else:
+                    est['fase'] = fase
+                    andamento(texto)
+                    _log(ctrl, 'Fase: %s.' % texto)
+                    resultado = rodar()
+                if resultado:
+                    andamento()
+                    ctrl.checkpoint(salvar, forcar=True)
+                    return resultado
+                if fase == 'bissecao':
+                    relatar_faixas_ruins()
+                est['fase'] = FASES[FASES.index(fase) + 1]
                 ctrl.checkpoint(salvar, forcar=True)
-                return resultado
-            if fase == 'bissecao':
-                relatar_faixas_ruins()
-            est['fase'] = FASES[FASES.index(fase) + 1]
+        except leitor.DispositivoSumiu as e:
+            # O dispositivo foi embora: o que falhou desde a última leitura boa não é setor ruim, volta a ser o que era
+            # (pendente/suspeito), e o job pausa para retomar de onde parou quando o cartão voltar.
+            for a, b, antes in reversed(serie):
+                marcar(faixas, a, b, antes)
+            ctrl.motivo_pausa = e.mensagem             # o executor grava como mensagem e evento do job pausado
+            _log(ctrl, 'Dispositivo sumiu na fase %s; mapa preservado para retomar.' % est['fase'])
+            andamento()
             ctrl.checkpoint(salvar, forcar=True)
+            return 'pausado'
 
         andamento('Conferindo a cópia')
         ctrl.checkpoint(salvar, forcar=True)

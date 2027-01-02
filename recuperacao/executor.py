@@ -48,6 +48,7 @@ class Controle:
         self._ultimo_cp = time.monotonic()
         self._bytes_cp = 0
         self._ult = (0, 0, 0, None)      # feitos, total, ruins, texto
+        self.motivo_pausa = None         # o tipo preenche quando pausa sozinho (vira a mensagem do job pausado)
         self.aviso_final = None          # o tipo preenche: vira parte da mensagem de "Concluído" (resultado parcial)
 
     # chamados pelo executor / pelas rotas
@@ -164,7 +165,7 @@ class Executor:
                     raise ErroJob('Tipo de trabalho desconhecido: %s.' % job['tipo'])
                 resultado = tipo.executar(job, ctrl)
                 ctrl.log('Resultado: %s.' % resultado)
-                self._finalizar(job_id, resultado, ctrl.aviso_final)
+                self._finalizar(job_id, resultado, ctrl.aviso_final, ctrl.motivo_pausa)
             except ErroJob as e:
                 ctrl.log('Falhou: %s' % e)
                 self._falhar(job_id, str(e))
@@ -179,7 +180,7 @@ class Executor:
             ctrl._log.fechar()
             ctrl.terminou.set()
 
-    def _finalizar(self, job_id, resultado, aviso=None):
+    def _finalizar(self, job_id, resultado, aviso=None, motivo=None):
         agora = time.time()
         de = ('rodando',)
         if resultado == 'concluido':
@@ -192,8 +193,9 @@ class Executor:
                                  mensagem=msg, bytes_feitos=atual['bytes_total'])
             self.store.evento(job_id, msg)
         elif resultado == 'pausado':
-            self.store.transicao(job_id, de, 'pausado', velocidade=0.0, mensagem='Pausado.')
-            self.store.evento(job_id, 'Pausado.')
+            msg = motivo or 'Pausado.'              # o tipo explica por que pausou sozinho (ex.: cartão desconectado)
+            self.store.transicao(job_id, de, 'pausado', velocidade=0.0, mensagem=msg)
+            self.store.evento(job_id, msg)
         elif resultado == 'cancelado':
             self.store.transicao(job_id, de, 'cancelado', terminado_em=agora, velocidade=0.0,
                                  mensagem='Cancelado. O mapa e a imagem parcial foram mantidos.')

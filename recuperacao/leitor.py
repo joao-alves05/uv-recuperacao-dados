@@ -8,6 +8,7 @@ Este módulo nunca pede acesso de escrita: no Windows o acesso é só GENERIC_RE
 com o resto do sistema); no Linux e para arquivos, só os.O_RDONLY. Em disco, a leitura é alinhada ao setor (o
 leitor alarga o pedido ao setor e devolve só o que foi pedido).
 """
+import errno
 import os
 import re
 import stat
@@ -50,6 +51,80 @@ class ErroLeitor(OSError):
 
 class ErroPermissao(ErroLeitor):
     pass
+
+
+MSG_SUMIU = 'O cartão foi desconectado. Conecte de novo e clique em Retomar.'
+# Códigos de "o dispositivo não está mais aí". Setor ruim NÃO entra aqui (EIO no Linux; 23 e 1117 no Windows são o
+# defeito normal de um disco danificado): esses só viram "sumiu" pela regra das falhas seguidas + sonda (ver Vigia).
+SUMICO_WINDOWS = frozenset([21, 55, 483, 1112, 1167, 1617])    # não pronto, dispositivo inexistente, removido, sem mídia, não conectado
+SUMICO_POSIX = frozenset(getattr(errno, n) for n in ('ENODEV', 'ENXIO', 'ESHUTDOWN', 'ENOMEDIUM') if hasattr(errno, n))
+SEGUIDAS_PARA_SONDAR = 4
+
+
+class DispositivoSumiu(OSError):
+    """O dispositivo parou de responder no meio da leitura (cartão, pendrive ou disco desconectado). Quem lê deve
+    parar, deixar o que não foi lido como pendente e avisar o usuário; a mensagem já vem em português."""
+
+    def __init__(self, mensagem=MSG_SUMIU):
+        super().__init__(mensagem)
+        self.mensagem = mensagem
+
+
+def erro_de_dispositivo_ausente(e):
+    """True se o código do erro diz que o dispositivo sumiu (e não que um setor está ruim)."""
+    winerror = getattr(e, 'winerror', None)
+    if winerror:
+        return winerror in SUMICO_WINDOWS
+    return getattr(e, 'errno', None) in SUMICO_POSIX
+
+
+class Vigia:
+    """Distingue "setor ruim" de "dispositivo sumiu" numa leitura aberta.
+
+    Cada falha chama `falha(e)`; cada leitura boa, `acerto(pos, n)`. Há suspeita de sumiço quando o erro tem código de
+    dispositivo ausente OU quando `seguidas` falhas se acumulam sem nenhuma leitura boa no meio. A suspeita só vira
+    DispositivoSumiu se a sonda falhar: reabrir o dispositivo (só leitura) e reler um setor que já tinha lido bem. Disco
+    com setores ruins mas ainda conectado passa na sonda, e o contador recomeça."""
+
+    def __init__(self, aberto, seguidas=SEGUIDAS_PARA_SONDAR):
+        self.aberto, self.seguidas = aberto, seguidas
+        self.falhas = 0
+        self.ok = None                                        # (posição, bytes) da última leitura boa
+        self.ponto = (0, 1)                                   # (posição, bytes) da última leitura que falhou
+
+    def acerto(self, pos, n):
+        self.falhas = 0
+        self.ok = (pos, max(1, min(n, getattr(self.aberto, 'setor', SETOR_ARQUIVO))))
+
+    def falha(self, e, pos=0, n=None):
+        self.falhas += 1
+        self.ponto = (pos, max(1, min(n or SETOR_ARQUIVO, getattr(self.aberto, 'setor', SETOR_ARQUIVO))))
+        if erro_de_dispositivo_ausente(e) or self.falhas % self.seguidas == 0:
+            if self.sonda_falha():
+                raise DispositivoSumiu() from None
+            self.falhas = 0
+
+    def sonda_falha(self):
+        caminho = getattr(self.aberto, 'caminho', None)
+        try:
+            novo = abrir(caminho) if caminho else None        # reabrir é a prova mais forte de que o dispositivo está aí
+            try:
+                if self.ok:
+                    (novo or self.aberto).ler(*self.ok)
+                else:                                         # nunca leu nada bem: o leitor de um slot sem mídia abre, então
+                    try:                                      # relê o ponto que falhou; só erro de ausente repetido é sumiço
+                        (novo or self.aberto).ler(*self.ponto)
+                    except OSError as e2:
+                        if erro_de_dispositivo_ausente(e2):
+                            return True
+            finally:
+                if novo is not None:
+                    novo.fechar()
+        except ErroPermissao:
+            return False                                      # sem permissão para reabrir não prova que o disco sumiu
+        except OSError:
+            return True
+        return False
 
 
 def eh_dispositivo(caminho):
