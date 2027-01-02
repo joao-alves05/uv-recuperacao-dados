@@ -9,10 +9,11 @@ import logging
 import os
 import queue
 import threading
+import re
 import time
 import traceback
 
-from . import config, identidade, logjob
+from . import config, fontes, identidade, logjob, unidade
 
 MAX_SIMULTANEOS = 2
 CHECKPOINT_S = 2.0
@@ -106,8 +107,9 @@ class Controle:
 
 
 class Executor:
-    def __init__(self, store, tipos, maximo=MAX_SIMULTANEOS):
+    def __init__(self, store, tipos, maximo=MAX_SIMULTANEOS, fontes_atuais=None):
         self.store = store
+        self._fontes_atuais = fontes_atuais or (lambda: fontes.listar(levantar=True))
         self.tipos = tipos
         self.maximo = maximo
         self._fila = queue.Queue()
@@ -265,6 +267,37 @@ class Executor:
             raise ErroAcao(409, 'Não dá para pausar: o job está %s.' % NOME_ESTADO.get(estado, estado))
         return self._acao(job_id, fazer)
 
+    def _eh_dispositivo(self, job):
+        imp = identidade.da_origem_do_job(self.store, job)
+        return isinstance(imp, dict) and imp.get('tipo') == 'dispositivo'
+
+    def _achar_origem_nova(self, job):
+        """O mesmo cartão em outro caminho (ver identidade.achar_mesmo), ou None. Só entram na busca discos/volumes
+        removíveis, que não são o do sistema, nem óptico, nem o disco do DESTINO do job; nunca o próprio destino."""
+        guardada = identidade.da_origem_do_job(self.store, job)
+        if not isinstance(guardada, dict) or guardada.get('tipo') != 'dispositivo':
+            return None
+        try:
+            lista = self._fontes_atuais()
+        except Exception:
+            return None
+        volume = re.fullmatch(r'\\\\\.\\[A-Za-z]:', job['origem']) is not None
+        candidatos = []
+        for f in lista:
+            if f.get('sistema') or not f.get('removivel') or f.get('tipo') == 'optico':
+                continue
+            if volume:
+                caminhos = ['\\\\.\\%s' % v['letra'][:1].upper() + ':' for v in f.get('volumes') or [] if v.get('letra')]
+            else:
+                caminhos = [f['caminho']]
+            for c in caminhos:
+                if c != job['destino'] and not unidade.conferir(c, job['destino']):
+                    candidatos.append(c)             # unidade.conferir vazio = destino em outro disco, com certeza
+        novo = identidade.achar_mesmo(guardada, candidatos)
+        if novo is None or novo == job['origem'] or novo == job['destino']:
+            return None
+        return novo
+
     def retomar(self, job_id):
         def fazer():
             job = self.store.obter(job_id)
@@ -273,9 +306,18 @@ class Executor:
             if self._parando:
                 raise ErroAcao(409, 'O serviço está sendo desligado.')
             mudou = identidade.conferir(job['origem'], identidade.da_origem_do_job(self.store, job),
-                                        lambda m: self.store.evento(job_id, m))
+                                        lambda m: self.store.evento(job_id, m), estrito=True)
             if mudou:
-                raise ErroAcao(409, mudou)           # outro disco no mesmo caminho: não retoma por cima
+                novo = self._achar_origem_nova(job)
+                if novo is None:                     # outro disco no mesmo caminho e o antigo não apareceu com certeza
+                    raise ErroAcao(409, mudou if not self._eh_dispositivo(job) else identidade.MSG_NAO_RECONHECIDO)
+                if not self.store.trocar_origem(job_id, job['origem'], novo):
+                    raise ErroAcao(409, 'O estado do job mudou. Atualize a tela.')
+                texto = 'Cartão reconhecido pelo número de série em outro caminho: de %s para %s.' % (job['origem'], novo)
+                self.store.evento(job_id, texto)
+                log = logjob.LogJob(job_id)
+                log.escrever(texto)
+                log.fechar()
             if not self.store.transicao(job_id, ('pausado', 'interrompido'), 'na_fila', mensagem='Na fila para retomar.',
                                         erro=None):
                 raise ErroAcao(409, 'O estado do job mudou. Atualize a tela.')

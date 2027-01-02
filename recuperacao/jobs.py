@@ -208,6 +208,15 @@ class JobStore:
         self._con().execute(f'UPDATE jobs SET {sets} WHERE id=?', (*campos.values(), job_id))
         self._avisar(job_id)
 
+    def trocar_origem(self, job_id, de, para):
+        """Troca o caminho da origem (disco que voltou com outro número/letra) só se o job está pausado ou interrompido
+        e a origem ainda é `de`. Devolve True se trocou."""
+        cur = self._con().execute("UPDATE jobs SET origem=?, atualizado_em=? WHERE id=? AND origem=? "
+                                  "AND estado IN ('pausado','interrompido')", (para, time.time(), job_id, de))
+        if cur.rowcount:
+            self._avisar(job_id)
+        return bool(cur.rowcount)
+
     def transicao(self, job_id, de, para, **extra):
         """Muda o estado só se o atual estiver em `de`. Devolve True se mudou (atômico)."""
         extra = {k: v for k, v in extra.items() if k in EDITAVEIS}

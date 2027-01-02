@@ -22,6 +22,8 @@ MSG_NAO_CONFERIU = ('Não deu para conferir por completo se a origem é a mesma 
                     'a recuperação segue sem essa conferência.')
 MSG_IMPRESSAO_ANTIGA = ('Este trabalho foi criado por uma versão que conferia a origem pelo conteúdo das pontas do disco, '
                         'que muda com o uso normal do Windows; agora só o tamanho foi conferido.')
+MSG_NAO_RECONHECIDO = ('Não reconheci o cartão com certeza. Conecte o mesmo cartão (o que estava sendo lido quando o trabalho '
+                       'parou) e toque em Retomar de novo.')
 MSG_SEM_IDENTIDADE = ('Não deu para gravar a identidade do disco; a troca de disco não será conferida.')
 
 
@@ -104,10 +106,11 @@ def completa(imp):
     return isinstance(imp, dict) and imp.get('inicio') is not None and imp.get('fim') is not None
 
 
-def conferir(caminho, guardada, aviso=None):
+def conferir(caminho, guardada, aviso=None, estrito=False):
     """Frase de erro se a origem de hoje não é a de `guardada`; None se é a mesma (ou se nada foi guardado).
     Só o tamanho diferente, ou uma parte lida nas duas vezes e diferente, reprova. Parte ilegível não bloqueia:
-    chama `aviso(frase)` (se houver) e segue. Disco/volume guardado com as pontas (versão antiga) só confere o tamanho."""
+    chama `aviso(frase)` (se houver) e segue. Com `estrito` (retomada), série guardada não vazia e série de agora ilegível
+    reprova: falta de leitura não vale como "igual". Disco/volume guardado com as pontas (versão antiga) só confere o tamanho."""
     if not isinstance(guardada, dict) or not guardada:
         return None
     agora = impressao(caminho)
@@ -123,6 +126,8 @@ def conferir(caminho, guardada, aviso=None):
             return None
         for k, v in (agora.get('ids') or {}).items():
             antes = (guardada.get('ids') or {}).get(k)
+            if estrito and k == 'serie' and v is None and isinstance(antes, str) and antes:
+                return MSG_MUDOU
             if v is None or antes is None:
                 puladas.append(k)
             elif v != antes:
@@ -136,6 +141,61 @@ def conferir(caminho, guardada, aviso=None):
     if puladas and aviso:
         aviso(MSG_NAO_CONFERIU)
     return None
+
+
+def _modelo(descritor):
+    """'fabricante|modelo' do descritor 'fabricante|modelo|série'; '' se não há."""
+    partes = descritor.split('|') if isinstance(descritor, str) else []
+    return '|'.join(partes[:2]).strip().lower() if len(partes) >= 2 else ''
+
+
+def _zerada(serie):
+    """'mbr:00000000', 'fat32:0000...': série sem valor (disco formatado sem número), não identifica ninguém."""
+    prefixo, _, resto = serie.partition(':')
+    return not resto.strip('0')
+
+
+def _hardware(descritor):
+    """Série de hardware (3a parte do descritor 'fabricante|modelo|série'); '' se não há."""
+    partes = descritor.split('|') if isinstance(descritor, str) else []
+    return partes[2].strip().lower() if len(partes) >= 3 else ''
+
+
+def achar_mesmo(guardada, candidatos, impressao_de=None):
+    """Caminho (entre `candidatos`) do MESMO disco/volume de `guardada`, depois que o sistema trocou o número ou a letra;
+    None se não há certeza. Só lê (a impressão lê o primeiro setor). Regras, todas obrigatórias: a impressão guardada é de
+    dispositivo e tem série não vazia; exatamente UM candidato legível tem essa série (série repetida = ambíguo, não
+    escolhe); ele tem o mesmo tamanho; e, se a guardada tem fabricante/modelo, o dele é igual."""
+    if not isinstance(guardada, dict) or guardada.get('tipo') != 'dispositivo':
+        return None
+    ids = guardada.get('ids') or {}
+    serie = ids.get('serie')
+    if not isinstance(serie, str) or not serie or not guardada.get('tamanho') or _zerada(serie):
+        return None
+    impressao_de = impressao_de or impressao
+    achados = []
+    for c in dict.fromkeys(candidatos):
+        try:
+            imp = impressao_de(c)
+        except Exception:
+            imp = None
+        s2 = (imp.get('ids') or {}).get('serie') if isinstance(imp, dict) else None
+        if (isinstance(imp, dict) and imp.get('tipo') == 'dispositivo' and isinstance(s2, str)
+                and s2.partition(':')[0] == serie.partition(':')[0] and s2 == serie):
+            achados.append((c, imp))
+    if len(achados) != 1:
+        return None
+    caminho, imp = achados[0]
+    if imp.get('tamanho') != guardada.get('tamanho'):
+        return None
+    modelo = _modelo(ids.get('descritor'))
+    achado = (imp.get('ids') or {}).get('descritor')
+    if modelo and _modelo(achado) != modelo:
+        return None
+    hw = _hardware(ids.get('descritor'))
+    if hw and _hardware(achado) and _hardware(achado) != hw:
+        return None
+    return caminho
 
 
 def da_origem_do_job(store, job):
