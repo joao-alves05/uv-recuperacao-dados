@@ -257,11 +257,10 @@ def ts(j, off, limite, a):
         return None
     tam = n * passo
     resto = 0 if quebrou else len(j.ler(off + tam, passo - 1))
-    if resto:
-        return res(tam, 'parcial', 60, tipo='MTS' if passo == 192 else 'TS', extensao='mts' if passo == 192 else 'ts',
-                   grupo='video')
-    return res(tam, 'bom', 100, tipo='MTS' if passo == 192 else 'TS', extensao='mts' if passo == 192 else 'ts',
-               grupo='video')
+    tipo, ext = ('MTS', 'mts') if passo == 192 else ('TS', 'ts')
+    if resto:                                          # cortado no meio de pacote, ou parou no teto com a cadência ainda valendo
+        return res(tam, 'parcial', 60, tipo=tipo, extensao=ext, grupo='video', nota=_NOTA_FIM)
+    return res(tam, 'bom', 100, tipo=tipo, extensao=ext, grupo='video')
 
 
 # --- ASF (WMV, WMA) -----------------------------------------------------------------------------------------------------
