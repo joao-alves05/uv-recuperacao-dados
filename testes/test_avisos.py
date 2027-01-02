@@ -25,9 +25,10 @@ class TestAvisos(unittest.TestCase):
         self.assertIn('TRIM', fontes.AVISO_TRIM)
         self.assertIn('zera', fontes.AVISO_TRIM)
 
-    def test_sem_aviso_em_hd_e_cartao(self):
-        for tipo in ('hd', 'cartao', 'desconhecido', 'arquivo'):
+    def test_sem_aviso_em_hd_e_cartao_so_o_proprio(self):
+        for tipo in ('hd', 'desconhecido', 'arquivo'):
             self.assertEqual(fonte(tipo=tipo)['avisos'], [], tipo)
+        self.assertEqual(fonte(tipo='cartao')['avisos'], [fontes.AVISO_CARTAO])      # cartão: o próprio aviso, sem o de TRIM
 
     def test_optico_avisa_que_a_leitura_completa_vem_depois(self):
         a = fonte(tipo='optico', tamanho=0)['avisos']

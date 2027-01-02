@@ -6,7 +6,8 @@ menos para escrita. Falha de um disco, ou do provedor inteiro, não derruba a li
 
 Cada fonte: {"id", "caminho", "nome", "tamanho", "tipo", "removivel", "setor", "sistema", "volumes", "avisos", "sistema_letra"}.
 `avisos` são frases de mídia (TRIM em SSD/pen drive, disquete, CD/DVD) para o painel mostrar.
-`avisos_bloqueio` (só unidade óptica que não dá para ler agora): frases de motivo para o painel, ex. "Sem disco na unidade.".
+`avisos_bloqueio` (unidade óptica que não dá para ler agora, ou leitor removível sem cartão): frases de motivo para o painel,
+ex. "Sem disco na unidade." e "Sem cartão no leitor...".
 `volumes` (extra) mostra o que está dentro: [{"letra", "rotulo", "sistema_arquivos", "tamanho", "livre"}].
 """
 import json
@@ -30,9 +31,15 @@ AVISO_TRIM = ('Este tipo de dispositivo (SSD ou pen drive) pode ter apagado de v
 AVISO_OPTICO = ('CD/DVD/Blu-ray: a leitura de mídia riscada pode demorar bastante, porque a unidade tenta de novo sozinha '
                 'nos trechos ruins. O programa lê o disco todo para uma imagem, pula o que não lê e volta depois; '
                 'o que continuar ilegível sai como zeros e é listado no relatório.')
+AVISO_SEM_CARTAO = 'Sem cartão no leitor. Coloque o cartão e toque em Atualizar.'
 AVISO_DISQUETE = ('Disquete: é um disco pequeno e muito antigo. A leitura é lenta e é comum haver setores ruins; '
                   'deixe o programa tentar de novo nos pontos que falharem.')
-_CARTAO = re.compile(r'\b(sd|sdhc|sdxc|mmc|micro\s?sd|card|cart[aã]o)\b', re.I)
+AVISO_CARTAO = ('Não use nem formate o cartão. O mais seguro é copiar o cartão inteiro primeiro e procurar na cópia.')
+AVISO_CARTAO_RAW = ('O Windows vai pedir para formatar este cartão. Não aceite: formatar pode apagar o que dá para recuperar.')
+# modelo de cartão ou de leitor de cartão (SD/MMC, Card Reader, Multi-Card, Realtek PCIE CardReader, "Generic STORAGE DEVICE");
+# "Mass Storage" e nomes de marca de pen drive (SanDisk Cruzer, DataTraveler...) não entram: pen drive continua `usb`
+_CARTAO = re.compile(r'\b(sd|sdhc|sdxc|mmc|micro\s?sd|card|cart[aã]o)\b|card\s*-?\s*reader|multi\s*-?\s*card|'
+                     r'generic[\s-]+storage\s+device', re.I)
 
 # Um script só: só consulta metadados (CIM/Storage); nada de abrir o disco.
 SCRIPT_WINDOWS = r'''
@@ -130,11 +137,15 @@ def montar_windows(bruto, consultar_seek=None):
             dentro = [{'letra': _texto(v.get('Letra')), 'rotulo': _texto(v.get('Rotulo')),
                        'sistema_arquivos': _texto(v.get('Fs')), 'tamanho': _inteiro(v.get('Tamanho')),
                        'livre': _inteiro(v.get('Livre'))} for v in volumes if _inteiro(v.get('Disco'), -2) == indice]
-            fontes.append({'id': 'disco-%d' % indice, 'caminho': '\\\\.\\PhysicalDrive%d' % indice,
-                           'nome': _texto(d.get('Model'), 'Disco %d' % indice), 'tamanho': _inteiro(d.get('Size')),
+            tamanho = _inteiro(d.get('Size'))
+            fonte = ({'id': 'disco-%d' % indice, 'caminho': '\\\\.\\PhysicalDrive%d' % indice,
+                           'nome': _texto(d.get('Model'), 'Disco %d' % indice), 'tamanho': tamanho,
                            'tipo': tipo, 'removivel': removivel, 'setor': _inteiro(d.get('BytesPerSector'), 512) or 512,
                            'sistema': sistema is not None and _inteiro(sistema, -1) == indice, 'volumes': dentro,
                            'sistema_letra': letra_sistema if sistema is not None and _inteiro(sistema, -1) == indice else ''})
+            if removivel and tamanho == 0:
+                fonte['avisos_bloqueio'] = [AVISO_SEM_CARTAO]          # leitor de cartão vazio: o Windows o lista com tamanho 0
+            fontes.append(fonte)
         except Exception:
             logging.getLogger('recdados').exception('disco ignorado na listagem')
     for n, o in enumerate(o for o in _lista(bruto.get('Opticos')) if isinstance(o, dict)):
@@ -185,9 +196,9 @@ def provedor_linux(raiz_sys='/sys/block', proc_mounts='/proc/mounts', dev='/dev'
         try:
             base = os.path.join(raiz_sys, nome)
             setores = _inteiro(_ler(os.path.join(base, 'size')))
-            if setores <= 0 and not nome.startswith(('sr', 'fd')):
-                continue
             removivel = _ler(os.path.join(base, 'removable')) == '1'
+            if setores <= 0 and not (removivel or nome.startswith(('sr', 'fd', 'mmcblk'))):
+                continue
             rotacional = _ler(os.path.join(base, 'queue', 'rotational')) == '1'
             modelo = ' '.join(x for x in (_ler(os.path.join(base, 'device', 'vendor')),
                                           _ler(os.path.join(base, 'device', 'model'))) if x)
@@ -198,18 +209,23 @@ def provedor_linux(raiz_sys='/sys/block', proc_mounts='/proc/mounts', dev='/dev'
                 tipo = 'disquete'
             elif nome.startswith('mmcblk'):
                 tipo, removivel = 'cartao', True
+            elif removivel and _CARTAO.search(modelo):
+                tipo, removivel = 'cartao', True
             elif removivel or '/usb' in real.replace('\\', '/'):
                 tipo, removivel = 'usb', True
             elif _ler(os.path.join(base, 'queue', 'rotational')) == '':
                 tipo = 'desconhecido'
             else:
                 tipo = 'hd' if rotacional else 'ssd'
-            fontes.append({'id': nome, 'caminho': os.path.join(dev, nome).replace('\\', '/'),
+            fonte = ({'id': nome, 'caminho': os.path.join(dev, nome).replace('\\', '/'),
                            'nome': modelo or nome, 'tamanho': setores * 512, 'tipo': tipo, 'removivel': removivel,
                            'setor': _inteiro(_ler(os.path.join(base, 'queue', 'logical_block_size')), 512) or 512,
                            'sistema': bool(raiz) and raiz.startswith(nome) and (len(raiz) == len(nome) or
                                                                                   not raiz[len(nome)].isalpha()),
                            'volumes': []})
+            if setores <= 0 and tipo in ('usb', 'cartao'):
+                fonte['avisos_bloqueio'] = [AVISO_SEM_CARTAO]          # leitor removível vazio: aparece com o motivo
+            fontes.append(fonte)
         except Exception:
             logging.getLogger('recdados').exception('disco ignorado na listagem')
     return fontes
@@ -224,7 +240,8 @@ def provedor_sistema():
 # --- saída padronizada ------------------------------------------------------
 def avisos_de(tipo):
     """Avisos de mídia para o painel mostrar junto da fonte."""
-    return {'ssd': [AVISO_TRIM], 'usb': [AVISO_TRIM], 'optico': [AVISO_OPTICO], 'disquete': [AVISO_DISQUETE]}.get(tipo, [])
+    return {'ssd': [AVISO_TRIM], 'usb': [AVISO_TRIM], 'optico': [AVISO_OPTICO], 'disquete': [AVISO_DISQUETE],
+            'cartao': [AVISO_CARTAO]}.get(tipo, [])
 
 
 def _limpar(f):
@@ -238,10 +255,16 @@ def _limpar(f):
     volumes = [{'letra': _texto(v.get('letra')), 'rotulo': _texto(v.get('rotulo')),
                 'sistema_arquivos': _texto(v.get('sistema_arquivos')), 'tamanho': _inteiro(v.get('tamanho')),
                 'livre': _inteiro(v.get('livre'))} for v in _lista(f.get('volumes')) if isinstance(v, dict)]
-    return {'id': str(f['id']), 'caminho': str(f['caminho']), 'nome': _texto(f.get('nome'), str(f['id'])),
-            'tamanho': tamanho, 'tipo': tipo, 'removivel': bool(f.get('removivel')),
-            'setor': _inteiro(f.get('setor'), 512) or 512, 'sistema': bool(f.get('sistema')), 'volumes': volumes, 'avisos': avisos_de(tipo),
-            'sistema_letra': _texto(f.get('sistema_letra')) if f.get('sistema') else ''}
+    saida = {'id': str(f['id']), 'caminho': str(f['caminho']), 'nome': _texto(f.get('nome'), str(f['id'])),
+             'tamanho': tamanho, 'tipo': tipo, 'removivel': bool(f.get('removivel')),
+             'setor': _inteiro(f.get('setor'), 512) or 512, 'sistema': bool(f.get('sistema')), 'volumes': volumes, 'avisos': avisos_de(tipo),
+             'sistema_letra': _texto(f.get('sistema_letra')) if f.get('sistema') else ''}
+    if tipo == 'cartao' and any(v['letra'] and not v['sistema_arquivos'] for v in volumes):
+        saida['avisos'].append(AVISO_CARTAO_RAW)           # volume com letra e sem sistema de arquivos: o Windows pede para formatar
+    bloqueio = [_texto(x) for x in _lista(f.get('avisos_bloqueio')) if _texto(x)]
+    if bloqueio:
+        saida['avisos_bloqueio'] = bloqueio
+    return saida
 
 
 class FalhaListagem(Exception):

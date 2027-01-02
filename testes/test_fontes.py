@@ -147,7 +147,7 @@ class TestListar(unittest.TestCase):
         r = fontes.listar(sem_seek)
         self.assertIsInstance(r, list)
         for x in r:
-            self.assertEqual(set(x), CHAVES)
+            self.assertEqual(set(x) - {'avisos_bloqueio'}, CHAVES)
 
 
 class TestRota(auxiliar.CasoComPasta):
